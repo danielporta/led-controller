@@ -21,6 +21,10 @@ class Settings:
     data_dir: Path
     host: str
     port: int
+    fritz_url: str = "http://fritz.box"
+    fritz_user: str = ""
+    fritz_password: str = ""
+    fritz_ain: str | None = None
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -33,6 +37,10 @@ class Settings:
             data_dir=Path(os.environ.get("DATA_DIR", "data")),
             host=os.environ.get("HOST", "0.0.0.0"),
             port=int(os.environ.get("PORT", "8080")),
+            fritz_url=os.environ.get("FRITZ_URL") or "http://fritz.box",
+            fritz_user=os.environ.get("FRITZ_USER", ""),
+            fritz_password=os.environ.get("FRITZ_PASSWORD", ""),
+            fritz_ain=os.environ.get("FRITZ_AIN") or None,
         )
 
 
@@ -84,6 +92,51 @@ class DeviceStore:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             data = {"host": cfg.host, "mac": cfg.mac, "channels": list(cfg.channels)}
+            tmp.write_text(json.dumps(data, indent=2))
+            tmp.replace(self.path)
+        except OSError as ex:
+            log.warning("Could not save %s: %s", self.path, ex)
+
+
+@dataclass(frozen=True)
+class FritzConfig:
+    """FRITZ!Box access and the smart plug powering the controller (`ain` None: no plug)."""
+
+    url: str = "http://fritz.box"
+    user: str = ""
+    password: str = ""
+    ain: str | None = None
+
+
+class FritzStore:
+    """Persists FritzConfig in DATA_DIR/fritz.json, readable by the service user only."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.path = data_dir / "fritz.json"
+
+    def load(self, defaults: FritzConfig) -> FritzConfig:
+        """Saved settings win over environment defaults (they were made in the UI)."""
+        try:
+            data = json.loads(self.path.read_text())
+            return FritzConfig(
+                url=data.get("url") or defaults.url,
+                user=data.get("user", defaults.user),
+                password=data.get("password", defaults.password),
+                ain=data.get("ain"),
+            )
+        except FileNotFoundError:
+            return defaults
+        except (OSError, ValueError) as ex:
+            log.warning("Could not read %s: %s", self.path, ex)
+            return defaults
+
+    def save(self, cfg: FritzConfig) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.touch(mode=0o600)
+            tmp.chmod(0o600)
+            data = {"url": cfg.url, "user": cfg.user, "password": cfg.password, "ain": cfg.ain}
             tmp.write_text(json.dumps(data, indent=2))
             tmp.replace(self.path)
         except OSError as ex:

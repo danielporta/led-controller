@@ -19,6 +19,7 @@ from flux_led.aio import AIOWifiLedBulb
 
 from .config import DeviceConfig, DeviceStore, parse_channels
 from .discovery import Found, discover, normalize_mac
+from .fritz import PlugController
 
 log = logging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ DiscoverFn = Callable[..., Awaitable[list[Found]]]
 # connection just goes silent, and after power-on it needs a while to join the WiFi.
 CONNECT_TIMEOUT = 3.0  # per step of the connection setup (flux_led default: 7.5 s)
 REPLY_TIMEOUT = 2.0  # wait this long for the answer to a state query
+PLUG_BOOT_TIME = 30.0  # after the smart plug is switched on, failures mean "still booting"
 
 
 def default_bulb(host: str) -> Bulb:
@@ -116,6 +118,8 @@ class LightController:
         rediscover: bool = True,
         rediscover_interval: float = 30.0,
         reply_timeout: float = REPLY_TIMEOUT,
+        plug: PlugController | None = None,
+        plug_boot_time: float = PLUG_BOOT_TIME,
     ) -> None:
         self.device = device
         self.poll_interval = poll_interval
@@ -135,6 +139,12 @@ class LightController:
         self._task: asyncio.Task[None] | None = None
         self._background: set[asyncio.Task[Any]] = set()
         self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
+        self.plug = plug
+        self._plug_boot_time = plug_boot_time
+        self._plug_on_at = float("-inf")
+        self._turn_on_after_boot = False  # power button pressed while the plug was off
+        if plug:
+            plug.on_change = self._on_plug_change
 
     @property
     def host(self) -> str | None:
@@ -143,9 +153,13 @@ class LightController:
     # ---------------------------------------------------------------- lifecycle
 
     async def start(self) -> None:
+        if self.plug:
+            await self.plug.start()
         self._task = asyncio.create_task(self._run(), name="light-poll")
 
     async def stop(self) -> None:
+        if self.plug:
+            await self.plug.stop()
         for task in [self._task, *self._background]:
             if task:
                 task.cancel()
@@ -160,6 +174,9 @@ class LightController:
                 async with self._lock:
                     if not self.device.host:
                         self._set_unavailable("No controller selected", "no_device")
+                    elif self._plug_off():
+                        await self._close_bulb()
+                        self._set_unavailable("Smart plug is off", "plug_off")
                     elif not self._ready:
                         await self._connect()
                     else:
@@ -193,9 +210,29 @@ class LightController:
         self._error = None
         self._error_code = None
         log.info("Connected to %s (%s)", self.device.host, bulb.model)
+        if self._turn_on_after_boot:
+            await self._turn_on_after_power_up(bulb)
         self._publish()
         if not self.device.mac and self._rediscover_enabled:
             self._spawn(self._learn_mac())
+
+    async def _turn_on_after_power_up(self, bulb: Bulb) -> None:
+        """Turn the light on after the power button switched the plug on. Caller holds self._lock.
+
+        Retried on every connect until it works or the boot window is over: without
+        load, the power supply keeps the controller alive for seconds after the cut,
+        so the first connection may reach a controller that is about to reset.
+        """
+        if not self._booting() or bulb.is_on:
+            self._turn_on_after_boot = False
+            return
+        try:
+            done = await bulb.async_turn_on()
+        except Exception as ex:  # noqa: BLE001 - try again on the next connect
+            log.info("Turning on after power-up failed: %s", ex)
+            done = False
+        if done:
+            self._turn_on_after_boot = False
 
     async def _close_bulb(self) -> None:
         bulb, self._bulb = self._bulb, None
@@ -217,12 +254,56 @@ class LightController:
         self._error_code = code
         self._publish()
 
+    def _booting(self) -> bool:
+        """The smart plug was switched on recently, so the controller may still be booting."""
+        return asyncio.get_running_loop().time() - self._plug_on_at < self._plug_boot_time
+
     def _mark_unavailable(self, ex: Exception) -> None:
-        self._set_unavailable(str(ex) or type(ex).__name__)
+        code = "connecting" if self._booting() else "unreachable"
+        self._set_unavailable(str(ex) or type(ex).__name__, code)
 
     def _save(self) -> None:
         if self._store:
             self._store.save(self.device)
+
+    # ------------------------------------------------------------ smart plug
+
+    def _plug_off(self) -> bool:
+        return self.plug is not None and self.plug.on is False
+
+    def _on_plug_change(self, old: bool | None, new: bool | None) -> None:
+        if new is True and old is False:
+            self._plug_on_at = asyncio.get_running_loop().time()  # controller is booting
+        if new is not old and new is not None:
+            self._wake.set()  # power cut: drop the connection; power back: reconnect now
+        self._publish()
+
+    async def set_plug_controller(self, plug: PlugController | None) -> dict[str, Any]:
+        """Use another smart plug (or none); called when the FRITZ!Box settings change."""
+        old, self.plug = self.plug, plug
+        if old:
+            await old.stop()
+        self._plug_on_at = float("-inf")
+        if plug:
+            plug.on_change = self._on_plug_change
+            if self._task:  # already running
+                await plug.start()
+        self._wake.set()  # e.g. no plug any more: stop reporting "plug off"
+        self._publish()
+        return self.snapshot()
+
+    async def set_plug(self, on: bool) -> dict[str, Any]:
+        """Switch the smart plug in front of the controller."""
+        assert self.plug is not None
+        await self.plug.set_power(on)
+        # Report the new situation right away, not with the next poll.
+        if self._plug_off():
+            async with self._lock:
+                await self._close_bulb()
+                self._set_unavailable("Smart plug is off", "plug_off")
+        elif not self._ready and self._error_code == "plug_off":
+            self._set_unavailable("Controller is starting", "connecting")
+        return self.snapshot()
 
     # ------------------------------------------------------------- discovery
 
@@ -323,6 +404,11 @@ class LightController:
         self._subscribers.discard(queue)
 
     def snapshot(self) -> dict[str, Any]:
+        state = self._snapshot()
+        state["plug"] = self.plug.snapshot() if self.plug else None
+        return state
+
+    def _snapshot(self) -> dict[str, Any]:
         bulb = self._bulb
         if not self._ready or bulb is None:
             return {
@@ -331,7 +417,8 @@ class LightController:
                 "mac": self.device.mac,
                 "channels": list(self.device.channels),
                 "error": self._error,
-                # Stable code for the UI to translate: no_device, connecting, unreachable.
+                # Stable code for the UI to translate:
+                # no_device, connecting, unreachable, plug_off.
                 "error_code": self._error_code,
             }
 
@@ -391,6 +478,12 @@ class LightController:
         return self.snapshot()
 
     async def set_power(self, on: bool) -> dict[str, Any]:
+        if on and self._plug_off():
+            # The power button also brings back power: plug on, then the light
+            # once the controller has booted (it may have been off before the cut).
+            self._turn_on_after_boot = True
+            return await self.set_plug(True)
+
         async def action(bulb: Bulb) -> None:
             await (bulb.async_turn_on() if on else bulb.async_turn_off())
 

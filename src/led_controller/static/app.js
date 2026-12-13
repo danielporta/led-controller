@@ -23,7 +23,7 @@ const STRINGS = {
     scan: "Find controllers",
     scanning: "Searching …",
     channels: "LEDs on the strip",
-    ipPlaceholder: "IP address, e.g. 192.168.1.15",
+    ipPlaceholder: "IP address, e.g. 192.168.178.50",
     ipAddress: "IP address",
     connect: "Connect",
     on: "On", off: "Off",
@@ -32,6 +32,23 @@ const STRINGS = {
     serverDown: "Server unreachable – reconnecting …",
     invalidInput: "Invalid input",
     controllerUnavailable: "Controller unavailable",
+    plug: "Smart plug",
+    plugOff: "Smart plug off",
+    plugUnavailable: "Smart plug unavailable",
+    temperature: "Temperature",
+    plugSection: "Smart plug (FRITZ!Box)",
+    fritzUrl: "FRITZ!Box address",
+    fritzUser: "User",
+    fritzPassword: "Password",
+    passwordSaved: "Password saved – leave empty to keep it",
+    listPlugs: "Find plugs",
+    searchingPlugs: "Querying …",
+    noPlug: "No smart plug",
+    noPlugHint: "No smart plug selected. Log in with a FRITZ!Box user that has the Smart Home permission and find the plugs.",
+    noPlugsFound: "No switchable plugs found.",
+    notPresent: "not reachable",
+    loginFailed: "Login failed – check user and password",
+    fritzUnreachable: "FRITZ!Box unreachable",
     oneChannel: "At least one channel must be enabled.",
     noDeviceHint: "No controller selected yet. Search the network or enter the IP address.",
     current: "Current: ",
@@ -66,7 +83,7 @@ const STRINGS = {
     scan: "Controller suchen",
     scanning: "Suche läuft …",
     channels: "LEDs am Streifen",
-    ipPlaceholder: "IP-Adresse, z. B. 192.168.1.15",
+    ipPlaceholder: "IP-Adresse, z. B. 192.168.178.50",
     ipAddress: "IP-Adresse",
     connect: "Verbinden",
     on: "An", off: "Aus",
@@ -75,6 +92,23 @@ const STRINGS = {
     serverDown: "Server nicht erreichbar – verbinde neu …",
     invalidInput: "Ungültige Eingabe",
     controllerUnavailable: "Controller nicht erreichbar",
+    plug: "Steckdose",
+    plugOff: "Steckdose aus",
+    plugUnavailable: "Steckdose nicht erreichbar",
+    temperature: "Temperatur",
+    plugSection: "Steckdose (FRITZ!Box)",
+    fritzUrl: "Adresse der FRITZ!Box",
+    fritzUser: "Benutzer",
+    fritzPassword: "Kennwort",
+    passwordSaved: "Kennwort gespeichert – leer lassen, um es zu behalten",
+    listPlugs: "Steckdosen abfragen",
+    searchingPlugs: "Frage ab …",
+    noPlug: "Keine Steckdose",
+    noPlugHint: "Keine Steckdose ausgewählt. Melde dich mit einem FRITZ!Box-Benutzer mit Smart-Home-Recht an und frage die Steckdosen ab.",
+    noPlugsFound: "Keine schaltbaren Steckdosen gefunden.",
+    notPresent: "nicht erreichbar",
+    loginFailed: "Anmeldung fehlgeschlagen – Benutzer und Kennwort prüfen",
+    fritzUnreachable: "FRITZ!Box nicht erreichbar",
     oneChannel: "Mindestens ein Kanal muss aktiv sein.",
     noDeviceHint: "Noch kein Controller ausgewählt. Suche im Netz oder gib die IP-Adresse ein.",
     current: "Aktuell: ",
@@ -178,7 +212,7 @@ function toast(msg) {
   toastTimer = setTimeout(() => ($("#toast").textContent = ""), 5000);
 }
 
-async function post(path, body) {
+async function post(path, body, unavailable = "controllerUnavailable") {
   const res = await fetch(`api/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -188,7 +222,8 @@ async function post(path, body) {
   if (!res.ok) {
     // Server messages are English; show the common cases in the UI language.
     const detail = res.status === 422 ? t("invalidInput")
-      : res.status === 503 ? t("controllerUnavailable")
+      : res.status === 401 ? t("loginFailed")
+      : res.status === 503 ? t(unavailable)
       : data.detail;
     throw new Error(detail ?? res.statusText);
   }
@@ -196,9 +231,9 @@ async function post(path, body) {
 }
 
 // Send a command and show the returned state
-async function api(path, body) {
+async function api(path, body, unavailable) {
   try {
-    render(await post(path, body));
+    render(await post(path, body, unavailable));
   } catch (err) {
     toast(err.message);
   }
@@ -215,14 +250,17 @@ function render(s) {
   status.className = `status ${s.available ? "ok" : "err"}`;
   $("#status-text").textContent = s.available
     ? `${s.on ? t("on") : t("off")} · ${s.host}`
+    : s.error_code === "plug_off" ? t("plugOff")
     : s.host ? `${s.error_code === "connecting" ? t("connecting") : t("unreachable")} (${s.host})`
     : t("noDevice");
   renderCurrentDevice();
   applyChannels(s.channels ?? MIX_CHANNELS);
 
+  renderPlug(s.plug);
+  renderFritzCurrent();
   const power = $("#power");
-  power.disabled = !s.available;
-  power.setAttribute("aria-pressed", String(!!s.on));
+  power.disabled = !s.available && s.error_code !== "plug_off"; // plug off: power turns it on
+  power.setAttribute("aria-pressed", String(!!(s.available && s.on)));
   if (!s.available) return;
 
   updatePreview();
@@ -244,6 +282,25 @@ function render(s) {
   $("#speed").value = s.speed || $("#speed").value;
   renderEffects();
   updateOutputs();
+}
+
+// FRITZ!DECT plug in front of the controller (only shown when configured)
+const formatTemp = new Intl.NumberFormat(LANG, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+function renderPlug(plug) {
+  const btn = $("#plug");
+  const temp = $("#temp");
+  btn.hidden = !plug;
+  temp.hidden = typeof plug?.temperature !== "number";
+  if (!temp.hidden) {
+    temp.textContent = `· ${formatTemp.format(plug.temperature)} °C`;
+    temp.title = plug.name ? `${t("temperature")} (${plug.name})` : t("temperature");
+  }
+  if (!plug) return;
+  btn.setAttribute("aria-pressed", String(plug.on === true));
+  btn.classList.toggle("err", !plug.available);
+  const label = plug.available ? `${t("plug")}: ${plug.on ? t("on") : t("off")}` : t("plugUnavailable");
+  btn.title = plug.name ? `${label} (${plug.name})` : label;
 }
 
 function updatePreview() {
@@ -327,7 +384,13 @@ bindSlider("#white-bri", sendWhite);
 bindSlider("#speed", sendEffectSpeed);
 for (const ch of MIX_CHANNELS) bindSlider(`#mix-${ch}`, sendMix);
 
-$("#power").addEventListener("click", () => api("power", { on: !state?.on }));
+// With the smart plug off, the server switches it on and then the light.
+$("#power").addEventListener("click", () => {
+  const plugOff = state?.error_code === "plug_off";
+  api("power", { on: plugOff || !state?.on }, plugOff ? "plugUnavailable" : undefined);
+});
+$("#plug").addEventListener("click", () =>
+  api("plug", { on: state?.plug?.on !== true }, "plugUnavailable"));
 
 for (const chip of document.querySelectorAll("[data-kelvin]")) {
   chip.addEventListener("click", () => {
@@ -473,6 +536,101 @@ $("#manual").addEventListener("submit", (ev) => {
   const host = $("#manual-ip").value.trim();
   if (host) selectDevice(host);
 });
+
+// ------------------------------------------------------------------ smart plug settings
+
+let fritz = null; // {url, user, password_set, ain}; the password never comes back
+
+function fritzLogin() {
+  return {
+    url: $("#fritz-url").value.trim() || "http://fritz.box",
+    user: $("#fritz-user").value.trim(),
+    password: $("#fritz-password").value,
+  };
+}
+
+function renderFritz(cfg) {
+  fritz = cfg;
+  $("#fritz-url").value = cfg.url;
+  $("#fritz-user").value = cfg.user;
+  $("#fritz-password").value = "";
+  $("#fritz-password").placeholder = cfg.password_set ? t("passwordSaved") : t("fritzPassword");
+  $("#no-plug").hidden = !cfg.ain;
+  renderFritzCurrent();
+}
+
+function renderFritzCurrent() {
+  const el = $("#fritz-current");
+  if (!fritz) return;
+  if (!fritz.ain) {
+    el.textContent = t("noPlugHint");
+    return;
+  }
+  const strong = document.createElement("strong");
+  strong.textContent = state?.plug?.name || fritz.ain;
+  el.replaceChildren(t("current"), strong, state?.plug?.error ? ` · ${t("plugUnavailable")}` : "");
+}
+
+function renderPlugs(plugs) {
+  const list = $("#plugs");
+  if (!plugs.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = t("noPlugsFound");
+    list.replaceChildren(li);
+    return;
+  }
+  list.replaceChildren(...plugs.map((p) => {
+    const li = document.createElement("li");
+    const meta = document.createElement("span");
+    meta.className = "meta";
+    const name = document.createElement("strong");
+    name.textContent = p.name;
+    const info = [
+      p.product,
+      !p.present ? t("notPresent") : p.on === null ? null : p.on ? t("on") : t("off"),
+      typeof p.temperature === "number" ? `${formatTemp.format(p.temperature)} °C` : null,
+    ].filter(Boolean);
+    meta.append(name, info.join(" · "));
+    const current = p.ain === fritz?.ain;
+    const btn = document.createElement("button");
+    btn.className = current ? "btn" : "btn primary";
+    btn.textContent = current ? t("connected") : t("use");
+    btn.disabled = current;
+    btn.addEventListener("click", () => saveFritz(p.ain));
+    li.append(meta, btn);
+    return li;
+  }));
+}
+
+async function saveFritz(ain) {
+  try {
+    renderFritz(await post("fritz", { ...fritzLogin(), ain }, "fritzUnreachable"));
+    $("#plugs").replaceChildren();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+$("#fritz-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const btn = ev.currentTarget.querySelector("button");
+  btn.disabled = true;
+  btn.textContent = t("searchingPlugs");
+  try {
+    const { plugs } = await post("fritz/plugs", fritzLogin(), "fritzUnreachable");
+    renderPlugs(plugs);
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t("listPlugs");
+  }
+});
+
+$("#no-plug").addEventListener("click", () => saveFritz(null));
+
+fetch("api/fritz").then((res) => res.json()).then(renderFritz).catch(() => {});
 
 // ------------------------------------------------------------------ live updates
 

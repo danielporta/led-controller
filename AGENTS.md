@@ -29,7 +29,7 @@ All tests must pass before every commit.
   `data-i18n` (text content), `data-i18n-aria` (aria-label) or `data-i18n-placeholder`. Every
   new UI text needs an entry in both languages.
 - **Errors shown in the UI:** The server sends English messages. The UI translates only by
-  stable codes: `error_code` in the state (`no_device`, `connecting`, `unreachable`) and the
+  stable codes: `error_code` in the state (`no_device`, `connecting`, `unreachable`, `plug_off`) and the
   HTTP status (422, 503). Never let the UI compare message texts.
 - **Frontend** (`src/led_controller/static/`): plain HTML/CSS/JS with no build step, no
   frameworks, no npm.

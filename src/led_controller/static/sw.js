@@ -1,5 +1,5 @@
 // Minimal service worker: cache the UI for offline use, never cache the API.
-const CACHE = "led-v5";
+const CACHE = "led-v11";
 const ASSETS = ["./", "index.html", "style.css", "app.js", "icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {

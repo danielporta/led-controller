@@ -7,8 +7,8 @@ services:
     # The app then listens directly on the server's PORT.
     network_mode: host
     environment:
-      LED_HOST: 192.168.1.15   # initial value; a selection in the app takes precedence
-      # LED_MAC: F0FE6BA66394  # optional, detected automatically otherwise
+      LED_HOST: 192.168.178.50   # initial value; a selection in the app takes precedence
+      # LED_MAC: AABBCCDDEEFF  # optional, detected automatically otherwise
       PORT: "8080"
       POLL_INTERVAL: "5"
     volumes:

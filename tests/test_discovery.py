@@ -26,8 +26,8 @@ class FakeControllers(asyncio.DatagramProtocol):
 
     def datagram_received(self, data, addr):
         if data == DISCOVERY_MSG:
-            self.transport.sendto(b"192.168.1.20,AABBCCDDEEFF,HF-LPB100-ZJ200", addr)
-            self.transport.sendto(b"192.168.1.3,112233445566,AK001-ZJ2145", addr)
+            self.transport.sendto(b"192.168.178.60,AABBCCDDEEFF,HF-LPB100-ZJ200", addr)
+            self.transport.sendto(b"192.168.178.30,112233445566,AK001-ZJ2145", addr)
 
 
 @pytest.fixture
@@ -41,8 +41,8 @@ async def responder():
 async def test_discover_collects_all_sorted(responder):
     found = await discover(timeout=0.3, broadcast="127.0.0.1", port=responder)
     assert found == [
-        Found("192.168.1.3", "112233445566", "AK001-ZJ2145"),
-        Found("192.168.1.20", "AABBCCDDEEFF", "HF-LPB100-ZJ200"),
+        Found("192.168.178.30", "112233445566", "AK001-ZJ2145"),
+        Found("192.168.178.60", "AABBCCDDEEFF", "HF-LPB100-ZJ200"),
     ]
 
 
@@ -50,12 +50,12 @@ async def test_discover_by_mac_returns_early(responder):
     start = time.monotonic()
     found = await discover(timeout=3, mac="aa:bb:cc:dd:ee:ff", broadcast="127.0.0.1", port=responder)
     assert time.monotonic() - start < 0.5
-    assert Found("192.168.1.20", "AABBCCDDEEFF", "HF-LPB100-ZJ200") in found
+    assert Found("192.168.178.60", "AABBCCDDEEFF", "HF-LPB100-ZJ200") in found
 
 
 def test_parse_reply():
-    assert parse_reply(b"10.0.0.5,f0fe6ba66394,HF-LPB100-ZJ200", "10.0.0.5") == Found(
-        "10.0.0.5", "F0FE6BA66394", "HF-LPB100-ZJ200"
+    assert parse_reply(b"10.0.0.5,aabbccddeeff,HF-LPB100-ZJ200", "10.0.0.5") == Found(
+        "10.0.0.5", "AABBCCDDEEFF", "HF-LPB100-ZJ200"
     )
     assert parse_reply(b"+ok=1.0", "10.0.0.5") is None
     assert parse_reply(b"\xff\xfe", "10.0.0.5") is None
@@ -160,15 +160,16 @@ async def test_no_host_configured():
         "channels": ["r", "g", "b", "warm", "cold"],
         "error": "No controller selected",
         "error_code": "no_device",
+        "plug": None,
     }
 
 
 def test_store_prefers_saved_device(tmp_path):
     store = DeviceStore(tmp_path)
-    defaults = DeviceConfig(host="192.168.1.15")
+    defaults = DeviceConfig(host="192.168.178.50")
     assert store.load(defaults) == defaults
-    store.save(DeviceConfig(host="192.168.1.20", mac="AABBCCDDEEFF"))
-    assert store.load(defaults) == DeviceConfig(host="192.168.1.20", mac="AABBCCDDEEFF")
+    store.save(DeviceConfig(host="192.168.178.60", mac="AABBCCDDEEFF"))
+    assert store.load(defaults) == DeviceConfig(host="192.168.178.60", mac="AABBCCDDEEFF")
 
 
 # ---------------------------------------------------------------- API
@@ -217,11 +218,11 @@ def test_api_device_validation():
 
 def test_store_channels_roundtrip_and_old_files(tmp_path):
     store = DeviceStore(tmp_path)
-    defaults = DeviceConfig(host="192.168.1.15", channels=("r", "g", "b", "warm"))
+    defaults = DeviceConfig(host="192.168.178.50", channels=("r", "g", "b", "warm"))
     # device.json from an older version without "channels" keeps the default
-    (tmp_path / "device.json").write_text(json.dumps({"host": "192.168.1.20", "mac": "AABBCCDDEEFF"}))
+    (tmp_path / "device.json").write_text(json.dumps({"host": "192.168.178.60", "mac": "AABBCCDDEEFF"}))
     assert store.load(defaults).channels == ("r", "g", "b", "warm")
-    store.save(DeviceConfig(host="192.168.1.20", channels=("warm",)))
+    store.save(DeviceConfig(host="192.168.178.60", channels=("warm",)))
     assert store.load(defaults).channels == ("warm",)
 
 

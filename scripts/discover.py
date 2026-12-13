@@ -6,7 +6,7 @@ Read-only: sends the discovery broadcast (UDP 48899) and the state query
 Uses only the standard library, so it runs without the project's dependencies.
 
     python3 scripts/discover.py              # broadcast discovery + state
-    python3 scripts/discover.py 192.168.1.15 # state of one known IP only
+    python3 scripts/discover.py 192.168.178.50 # state of one known IP only
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("ip", nargs="?", help="query only this IP, no broadcast")
     parser.add_argument("--timeout", type=float, default=3.0)
-    parser.add_argument("--broadcast", default="255.255.255.255", help="broadcast address, e.g. 192.168.1.255")
+    parser.add_argument("--broadcast", default="255.255.255.255", help="broadcast address, e.g. 192.168.178.255")
     parser.add_argument("--no-query", action="store_true", help="discover only, do not query the state")
     args = parser.parse_args()
 

@@ -17,8 +17,11 @@
     <header class="top">
       <div class="title">
         <h1 data-i18n="title">LED Control</h1>
-        <p class="status" id="status"><span class="dot"></span><span id="status-text" data-i18n="connecting">Connecting …</span></p>
+        <p class="status" id="status"><span class="dot"></span><span id="status-text" data-i18n="connecting">Connecting …</span><span class="temp" id="temp" hidden></span></p>
       </div>
+      <button class="power plug" id="plug" aria-pressed="false" aria-label="Smart plug" data-i18n-aria="plug" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <button class="power" id="power" aria-pressed="false" aria-label="On/off" data-i18n-aria="power" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
       </button>
@@ -113,10 +116,25 @@
         </fieldset>
         <form class="manual" id="manual">
           <input id="manual-ip" type="text" inputmode="decimal" autocomplete="off"
-                 placeholder="IP address, e.g. 192.168.1.15" aria-label="IP address"
+                 placeholder="IP address, e.g. 192.168.178.50" aria-label="IP address"
                  data-i18n-placeholder="ipPlaceholder" data-i18n-aria="ipAddress" required>
           <button class="btn" type="submit" data-i18n="connect">Connect</button>
         </form>
+        <fieldset class="fritz" id="fritz">
+          <legend data-i18n="plugSection">Smart plug (FRITZ!Box)</legend>
+          <p class="current" id="fritz-current">–</p>
+          <form class="fritz-form" id="fritz-form">
+            <input id="fritz-url" type="url" autocomplete="off" placeholder="http://fritz.box"
+                   aria-label="FRITZ!Box address" data-i18n-aria="fritzUrl">
+            <input id="fritz-user" type="text" autocomplete="username" placeholder="User"
+                   aria-label="User" data-i18n-placeholder="fritzUser" data-i18n-aria="fritzUser">
+            <input id="fritz-password" type="password" autocomplete="current-password" placeholder="Password"
+                   aria-label="Password" data-i18n-placeholder="fritzPassword" data-i18n-aria="fritzPassword">
+            <button class="btn" type="submit" data-i18n="listPlugs">Find plugs</button>
+          </form>
+          <ul class="devices" id="plugs" aria-live="polite"></ul>
+          <button class="btn" id="no-plug" type="button" data-i18n="noPlug" hidden>No smart plug</button>
+        </fieldset>
       </div>
     </details>
 
