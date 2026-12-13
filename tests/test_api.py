@@ -190,3 +190,47 @@ def test_white_without_white_channels_is_rejected(rgbw_ctx):
     r = client.post("/api/white", json={"kelvin": 3000})
     assert r.status_code == 422
     assert bulb.calls == []
+
+
+def test_power_cut_is_detected_and_reconnects():
+    """Smart plug off: the controller goes silent; plug on: it answers again."""
+    power = {"on": True}
+
+    class PluggedBulb(FakeBulb):
+        async def async_setup(self, cb):
+            if not power["on"]:
+                raise OSError("Host is down")
+            await super().async_setup(cb)
+
+        async def async_update(self, force=False):
+            if power["on"]:  # without power, queries get no answer at all
+                await super().async_update(force)
+
+    async def no_discovery(**_kw):
+        return []
+
+    controller = LightController(
+        DeviceConfig(host="10.0.0.4"),
+        poll_interval=0.01,
+        bulb_factory=PluggedBulb,
+        discover_fn=no_discovery,
+        rediscover=False,
+        reply_timeout=0.05,
+    )
+
+    def wait_for(client, available: bool) -> dict:
+        for _ in range(200):
+            state = client.get("/api/state").json()
+            if state["available"] is available:
+                return state
+            time.sleep(0.01)
+        raise AssertionError(f"available never became {available}")
+
+    with TestClient(create_app(controller)) as client:
+        wait_for(client, True)
+        power["on"] = False
+        state = wait_for(client, False)
+        assert state["error_code"] == "unreachable"
+        assert client.post("/api/power", json={"on": True}).status_code == 503
+        power["on"] = True
+        wait_for(client, True)

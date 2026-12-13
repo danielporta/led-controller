@@ -18,6 +18,9 @@ Tested with: Sunix RGB+CCT controller, module `HF-LPB100-ZJ200`, model code `0x2
   open device within `POLL_INTERVAL` seconds
 - Find controllers on the network and select one in the app, or enter the IP
 - Finds the controller again by its MAC address when its IP changes
+- Works with a controller on a smart plug: within about `POLL_INTERVAL` + 2 seconds of a power
+  cut the controls are greyed out (controller search stays available), and the app reconnects
+  on its own once the controller is back on the WiFi
 - Installable as an app (PWA) on phones and tablets
 - User interface in English and German, following the browser language
 
@@ -47,7 +50,7 @@ the same library Home Assistant uses.
 | `LED_CHANNELS`  | all       | LEDs present, e.g. `r,g,b,warm` for RGB + warm white         |
 | `REDISCOVER`    | `1`       | Search for the controller by MAC when it stops answering     |
 | `DATA_DIR`      | `data`    | Where the device selection is stored (`device.json`); `/data` in the container |
-| `POLL_INTERVAL` | `5`       | Seconds between state queries                                |
+| `POLL_INTERVAL` | `5`       | Seconds between state queries and reconnection attempts     |
 | `HOST`          | `0.0.0.0` | Address the web server binds to                              |
 | `PORT`          | `8080`    | Port of the web server                                       |
 

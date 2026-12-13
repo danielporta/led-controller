@@ -74,17 +74,28 @@ def _pct_to_byte(pct: int) -> int:
 
 DiscoverFn = Callable[..., Awaitable[list[Found]]]
 
+# A controller on the LAN answers within milliseconds. Short limits matter because
+# the controller is often powered by a smart plug: when the power is cut, its TCP
+# connection just goes silent, and after power-on it needs a while to join the WiFi.
+CONNECT_TIMEOUT = 3.0  # per step of the connection setup (flux_led default: 7.5 s)
+REPLY_TIMEOUT = 2.0  # wait this long for the answer to a state query
+
+
+def default_bulb(host: str) -> Bulb:
+    return AIOWifiLedBulb(host, timeout=CONNECT_TIMEOUT)
+
 
 class LightController:
     def __init__(
         self,
         device: DeviceConfig,
         poll_interval: float = 5.0,
-        bulb_factory: Callable[[str], Bulb] = AIOWifiLedBulb,
+        bulb_factory: Callable[[str], Bulb] = default_bulb,
         store: DeviceStore | None = None,
         discover_fn: DiscoverFn = discover,
         rediscover: bool = True,
         rediscover_interval: float = 30.0,
+        reply_timeout: float = REPLY_TIMEOUT,
     ) -> None:
         self.device = device
         self.poll_interval = poll_interval
@@ -93,6 +104,7 @@ class LightController:
         self._discover = discover_fn
         self._rediscover_enabled = rediscover
         self._rediscover_interval = rediscover_interval
+        self._reply_timeout = reply_timeout
         self._last_rediscover = float("-inf")
         self._bulb: Bulb | None = None
         self._ready = False
@@ -132,7 +144,7 @@ class LightController:
                     elif not self._ready:
                         await self._connect()
                     else:
-                        await self._bulb.async_update()  # type: ignore[union-attr]
+                        await self._check_alive(self._bulb)  # type: ignore[arg-type]
             except asyncio.CancelledError:
                 raise
             except Exception as ex:  # noqa: BLE001 - keep polling whatever happens
@@ -141,6 +153,20 @@ class LightController:
                     continue  # found under a new IP: reconnect right away
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), self.poll_interval)
+
+    async def _check_alive(self, bulb: Bulb) -> None:
+        """Query the state and require an answer. Caller holds self._lock.
+
+        Without force, flux_led skips queries for up to 90 s when the device
+        pushes its state, and it only gives up after four unanswered queries.
+        A controller whose power was cut would then look available for minutes.
+        """
+        self._state_received.clear()
+        await bulb.async_update(force=True)
+        try:
+            await asyncio.wait_for(self._state_received.wait(), self._reply_timeout)
+        except TimeoutError:
+            raise DeviceUnavailable(f"No answer within {self._reply_timeout:g} s") from None
 
     async def _connect(self) -> None:
         """Connect to self.device.host. Caller holds self._lock."""
