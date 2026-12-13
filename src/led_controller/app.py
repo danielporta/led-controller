@@ -95,7 +95,7 @@ def create_app(controller: LightController | None = None) -> FastAPI:
         try:
             return await coro
         except DeviceUnavailable as ex:
-            raise HTTPException(503, f"Controller nicht erreichbar: {ex}") from ex
+            raise HTTPException(503, f"Controller unavailable: {ex}") from ex
         except ValueError as ex:
             raise HTTPException(422, str(ex)) from ex
 
@@ -129,7 +129,7 @@ def create_app(controller: LightController | None = None) -> FastAPI:
         try:
             devices = await light.scan((body or DiscoverIn()).timeout)
         except OSError as ex:
-            raise HTTPException(500, f"Suche fehlgeschlagen: {ex}") from ex
+            raise HTTPException(500, f"Discovery failed: {ex}") from ex
         return {"devices": devices}
 
     @app.post("/api/device")

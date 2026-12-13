@@ -66,28 +66,28 @@ def query_state(ip: str, timeout: float = 3.0) -> bytes:
 def describe_state(raw: bytes) -> str:
     """Decode a 14-byte LEDENET state reply."""
     if len(raw) < 14 or raw[0] != 0x81:
-        return f"unbekannte Antwort: {raw.hex(' ')}"
+        return f"unknown reply: {raw.hex(' ')}"
     ok = checksum(raw[:13]) == raw[13]
-    power = {0x23: "an", 0x24: "aus"}.get(raw[2], f"0x{raw[2]:02x}")
+    power = {0x23: "on", 0x24: "off"}.get(raw[2], f"0x{raw[2]:02x}")
     return (
-        f"Modell 0x{raw[1]:02x}, Firmware {raw[10]}, {power}, "
-        f"Muster 0x{raw[3]:02x}, Geschwindigkeit {raw[5]}, "
-        f"R={raw[6]} G={raw[7]} B={raw[8]} Warmweiß={raw[9]} Kaltweiß={raw[11]}, "
-        f"Prüfsumme {'ok' if ok else 'FALSCH'}"
+        f"model 0x{raw[1]:02x}, firmware {raw[10]}, {power}, "
+        f"pattern 0x{raw[3]:02x}, speed {raw[5]}, "
+        f"R={raw[6]} G={raw[7]} B={raw[8]} warm={raw[9]} cold={raw[11]}, "
+        f"checksum {'ok' if ok else 'WRONG'}"
     )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("ip", nargs="?", help="nur diese IP abfragen, ohne Broadcast")
+    parser.add_argument("ip", nargs="?", help="query only this IP, no broadcast")
     parser.add_argument("--timeout", type=float, default=3.0)
-    parser.add_argument("--broadcast", default="255.255.255.255", help="Broadcast-Adresse, z. B. 192.168.1.255")
-    parser.add_argument("--no-query", action="store_true", help="nur suchen, Zustand nicht abfragen")
+    parser.add_argument("--broadcast", default="255.255.255.255", help="broadcast address, e.g. 192.168.1.255")
+    parser.add_argument("--no-query", action="store_true", help="discover only, do not query the state")
     args = parser.parse_args()
 
-    devices = {args.ip: "(direkt angegeben)"} if args.ip else discover(args.timeout, args.broadcast)
+    devices = {args.ip: "(given directly)"} if args.ip else discover(args.timeout, args.broadcast)
     if not devices:
-        print("Keine Geräte gefunden.")
+        print("No devices found.")
         return
     for ip, info in devices.items():
         print(f"{ip}: {info}")
@@ -95,10 +95,10 @@ def main() -> None:
             continue
         try:
             raw = query_state(ip, args.timeout)
-            print(f"  roh:     {raw.hex(' ')}")
-            print(f"  Zustand: {describe_state(raw)}")
+            print(f"  raw:   {raw.hex(' ')}")
+            print(f"  state: {describe_state(raw)}")
         except OSError as ex:
-            print(f"  Zustand nicht abrufbar: {ex}")
+            print(f"  could not read state: {ex}")
 
 
 if __name__ == "__main__":

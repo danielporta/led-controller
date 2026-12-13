@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111318">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>LED-Steuerung</title>
+  <title>LED Control</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
@@ -16,10 +16,10 @@
   <main class="app">
     <header class="top">
       <div class="title">
-        <h1>LED-Steuerung</h1>
-        <p class="status" id="status"><span class="dot"></span><span id="status-text">Verbinde …</span></p>
+        <h1 data-i18n="title">LED Control</h1>
+        <p class="status" id="status"><span class="dot"></span><span id="status-text" data-i18n="connecting">Connecting …</span></p>
       </div>
-      <button class="power" id="power" aria-pressed="false" aria-label="Ein/Aus" disabled>
+      <button class="power" id="power" aria-pressed="false" aria-label="On/off" data-i18n-aria="power" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
       </button>
     </header>
@@ -27,23 +27,23 @@
     <div class="preview" id="preview" aria-hidden="true"></div>
 
     <nav class="tabs" role="tablist">
-      <button role="tab" data-tab="color" aria-selected="true">Farbe</button>
-      <button role="tab" data-tab="white" aria-selected="false">Weiß</button>
-      <button role="tab" data-tab="mix" aria-selected="false">Mischen</button>
-      <button role="tab" data-tab="effect" aria-selected="false">Effekte</button>
+      <button role="tab" data-tab="color" aria-selected="true" data-i18n="tab.color">Color</button>
+      <button role="tab" data-tab="white" aria-selected="false" data-i18n="tab.white">White</button>
+      <button role="tab" data-tab="mix" aria-selected="false" data-i18n="tab.mix">Mix</button>
+      <button role="tab" data-tab="effect" aria-selected="false" data-i18n="tab.effect">Effects</button>
     </nav>
 
     <section class="panel" data-panel="color">
       <label class="field">
-        <span>Farbton</span>
+        <span data-i18n="hue">Hue</span>
         <input type="range" id="hue" class="slider hue" min="0" max="359" value="0">
       </label>
       <label class="field">
-        <span>Sättigung</span>
+        <span data-i18n="saturation">Saturation</span>
         <input type="range" id="sat" class="slider sat" min="0" max="100" value="100">
       </label>
       <label class="field">
-        <span>Helligkeit <output id="color-bri-out">100 %</output></span>
+        <span><span data-i18n="brightness">Brightness</span> <output id="color-bri-out">100 %</output></span>
         <input type="range" id="color-bri" class="slider bri" min="1" max="100" value="100">
       </label>
       <div class="swatches" id="swatches"></div>
@@ -51,70 +51,71 @@
 
     <section class="panel" data-panel="white" hidden>
       <label class="field" id="kelvin-field">
-        <span>Farbtemperatur <output id="kelvin-out">4000 K</output></span>
+        <span><span data-i18n="colorTemp">Color temperature</span> <output id="kelvin-out">4000 K</output></span>
         <input type="range" id="kelvin" class="slider kelvin" min="2700" max="6500" step="50" value="4000">
       </label>
       <label class="field">
-        <span>Helligkeit <output id="white-bri-out">100 %</output></span>
+        <span><span data-i18n="brightness">Brightness</span> <output id="white-bri-out">100 %</output></span>
         <input type="range" id="white-bri" class="slider bri" min="1" max="100" value="100">
       </label>
       <div class="chips" id="kelvin-chips">
-        <button class="chip" data-kelvin="2700">Warmweiß</button>
-        <button class="chip" data-kelvin="4000">Neutral</button>
-        <button class="chip" data-kelvin="6500">Tageslicht</button>
+        <button class="chip" data-kelvin="2700" data-i18n="warmWhite">Warm white</button>
+        <button class="chip" data-kelvin="4000" data-i18n="neutral">Neutral</button>
+        <button class="chip" data-kelvin="6500" data-i18n="daylight">Daylight</button>
       </div>
     </section>
 
     <section class="panel" data-panel="mix" hidden>
       <label class="field">
-        <span>Rot <output id="mix-r-out">0 %</output></span>
+        <span><span data-i18n="ch.r">Red</span> <output id="mix-r-out">0 %</output></span>
         <input type="range" id="mix-r" class="slider ch-r" min="0" max="255" value="0" data-channel="r">
       </label>
       <label class="field">
-        <span>Grün <output id="mix-g-out">0 %</output></span>
+        <span><span data-i18n="ch.g">Green</span> <output id="mix-g-out">0 %</output></span>
         <input type="range" id="mix-g" class="slider ch-g" min="0" max="255" value="0" data-channel="g">
       </label>
       <label class="field">
-        <span>Blau <output id="mix-b-out">0 %</output></span>
+        <span><span data-i18n="ch.b">Blue</span> <output id="mix-b-out">0 %</output></span>
         <input type="range" id="mix-b" class="slider ch-b" min="0" max="255" value="0" data-channel="b">
       </label>
       <label class="field">
-        <span>Warmweiß <output id="mix-warm-out">0 %</output></span>
+        <span><span data-i18n="ch.warm">Warm white</span> <output id="mix-warm-out">0 %</output></span>
         <input type="range" id="mix-warm" class="slider ch-warm" min="0" max="255" value="0" data-channel="warm">
       </label>
       <label class="field">
-        <span>Kaltweiß <output id="mix-cold-out">0 %</output></span>
+        <span><span data-i18n="ch.cold">Cold white</span> <output id="mix-cold-out">0 %</output></span>
         <input type="range" id="mix-cold" class="slider ch-cold" min="0" max="255" value="0" data-channel="cold">
       </label>
-      <p class="hint">Jeder Kanal einzeln, auch Farbe und Weiß gleichzeitig.</p>
+      <p class="hint" data-i18n="mixHint">Each channel on its own, color and white at the same time.</p>
     </section>
 
     <section class="panel" data-panel="effect" hidden>
       <label class="field">
-        <span>Geschwindigkeit <output id="speed-out">50 %</output></span>
+        <span><span data-i18n="speed">Speed</span> <output id="speed-out">50 %</output></span>
         <input type="range" id="speed" class="slider bri" min="1" max="100" value="50">
       </label>
       <div class="effects" id="effects"></div>
     </section>
 
     <details class="settings" id="settings">
-      <summary>Controller</summary>
+      <summary data-i18n="controller">Controller</summary>
       <div class="settings-body">
         <p class="current" id="current-device">–</p>
-        <button class="btn" id="scan" type="button">Controller suchen</button>
+        <button class="btn" id="scan" type="button" data-i18n="scan">Find controllers</button>
         <ul class="devices" id="devices" aria-live="polite"></ul>
         <fieldset class="channels" id="channels">
-          <legend>LEDs am Streifen</legend>
-          <label><input type="checkbox" value="r" checked> Rot</label>
-          <label><input type="checkbox" value="g" checked> Grün</label>
-          <label><input type="checkbox" value="b" checked> Blau</label>
-          <label><input type="checkbox" value="warm" checked> Warmweiß</label>
-          <label><input type="checkbox" value="cold" checked> Kaltweiß</label>
+          <legend data-i18n="channels">LEDs on the strip</legend>
+          <label><input type="checkbox" value="r" checked> <span data-i18n="ch.r">Red</span></label>
+          <label><input type="checkbox" value="g" checked> <span data-i18n="ch.g">Green</span></label>
+          <label><input type="checkbox" value="b" checked> <span data-i18n="ch.b">Blue</span></label>
+          <label><input type="checkbox" value="warm" checked> <span data-i18n="ch.warm">Warm white</span></label>
+          <label><input type="checkbox" value="cold" checked> <span data-i18n="ch.cold">Cold white</span></label>
         </fieldset>
         <form class="manual" id="manual">
           <input id="manual-ip" type="text" inputmode="decimal" autocomplete="off"
-                 placeholder="IP-Adresse, z. B. 192.168.1.15" aria-label="IP-Adresse" required>
-          <button class="btn" type="submit">Verbinden</button>
+                 placeholder="IP address, e.g. 192.168.1.15" aria-label="IP address"
+                 data-i18n-placeholder="ipPlaceholder" data-i18n-aria="ipAddress" required>
+          <button class="btn" type="submit" data-i18n="connect">Connect</button>
         </form>
       </div>
     </details>

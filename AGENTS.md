@@ -1,55 +1,61 @@
 # AGENTS.md
 
-Hinweise für Coding-Agents in diesem Repo. Die Nutzerdoku steht in `README.md`. Dort sind
-auch Aufbau, Konfiguration und API beschrieben. Diese Angaben werden hier nicht wiederholt.
+Notes for coding agents working in this repo. User documentation, layout, configuration and
+API are in `README.md` and are not repeated here.
 
-## Projekt
+## Project
 
-Selbst gehostete Web-App (FastAPI + statisches Frontend) zur lokalen Steuerung von
-LED-Controllern mit Magic-Home-/Zengge-Protokoll. Für das Protokoll wird `flux_led` verwendet.
-Python-Paket `led_controller`, Kommando `led-controller`, Python ≥ 3.12, verwaltet mit `uv`.
+Self-hosted web app (FastAPI + static frontend) for local control of LED controllers that
+speak the Magic Home/Zengge protocol, via `flux_led`. Python package `led_controller`,
+command `led-controller`, Python ≥ 3.12, managed with `uv`.
 
-## Befehle
+## Commands
 
 ```sh
-uv sync                     # Abhängigkeiten installieren
-uv run pytest               # Tests, brauchen keine Hardware
+uv sync                     # install dependencies
+uv run pytest               # tests, no hardware needed
 LED_HOST=<ip> DATA_DIR=data HOST=127.0.0.1 PORT=8090 uv run led-controller
-bash -n ct/ledcontroller.sh install/ledcontroller-install.sh   # Syntax der Installer prüfen
+bash -n ct/ledcontroller.sh install/ledcontroller-install.sh   # syntax check of the installers
 ```
 
-Vor jedem Commit müssen alle Tests grün sein.
+All tests must pass before every commit.
 
-## Konventionen
+## Conventions
 
-- **Sprache:** Oberfläche, README und Commit-Nachrichten sind auf Deutsch (mit korrekten
-  Umlauten). Python-Code mit Bezeichnern, Kommentaren und Docstrings ist auf Englisch.
-- **Frontend** (`src/led_controller/static/`): reines HTML/CSS/JS ohne Build-Schritt und ohne
-  Frameworks oder npm.
-- **Service Worker:** Wird eine Datei in `static/` geändert, muss `CACHE` in `sw.js` hochgezählt
-  werden (`led-vN`). Sonst sehen installierte PWAs die alte Oberfläche.
-- **Tests:** Sie laufen gegen `tests/fakes.py` (`FakeBulb`) statt gegen echte Hardware. Neue
-  Gerätefunktionen brauchen ein Gegenstück im Fake und einen API-Test in `tests/test_api.py`.
-- **Kanäle:** Der Controller hat fünf Kanäle (`r`, `g`, `b`, `warm`, `cold`). Welche davon am
-  Streifen tatsächlich vorhanden sind, ist konfigurierbar (`LED_CHANNELS`, `/api/channels`).
-  Die Oberfläche muss mit jeder Teilmenge funktionieren.
-- **Neue Umgebungsvariablen** in `config.py`, in der Tabelle in `README.md` und, falls relevant,
-  in `install/ledcontroller-install.sh` (`/etc/led-controller.env`) eintragen.
+- **Language:** Code, comments, docstrings, log and error messages, docs and commit messages
+  are in English.
+- **UI texts:** English and German, in `STRINGS` at the top of `static/app.js`. The language
+  follows the browser, English is the fallback. Static texts in `index.html` carry
+  `data-i18n` (text content), `data-i18n-aria` (aria-label) or `data-i18n-placeholder`. Every
+  new UI text needs an entry in both languages.
+- **Errors shown in the UI:** The server sends English messages. The UI translates only by
+  stable codes: `error_code` in the state (`no_device`, `connecting`, `unreachable`) and the
+  HTTP status (422, 503). Never let the UI compare message texts.
+- **Frontend** (`src/led_controller/static/`): plain HTML/CSS/JS with no build step, no
+  frameworks, no npm.
+- **Service worker:** Whenever a file in `static/` changes, bump `CACHE` in `sw.js`
+  (`led-vN`). Otherwise installed PWAs keep showing the old UI.
+- **Tests:** They run against `tests/fakes.py` (`FakeBulb`) instead of real hardware. New
+  device features need a counterpart in the fake and an API test in `tests/test_api.py`.
+- **Channels:** The controller has five channels (`r`, `g`, `b`, `warm`, `cold`). Which of
+  them are present on the strip is configurable (`LED_CHANNELS`, `/api/channels`). The UI
+  must work with any subset.
+- **New environment variables:** add them to `config.py`, to the table in `README.md` and,
+  if relevant, to `install/ledcontroller-install.sh` (`/etc/led-controller.env`).
 
-## Proxmox-Installer
+## Proxmox installer
 
-`ct/ledcontroller.sh` und `install/ledcontroller-install.sh` folgen dem Format der
-community-scripts. Die Engine (`build.func` usw.) kommt zur Laufzeit aus
-`community-scripts/core` und wird nicht in dieses Repo kopiert. `_CS_DEFAULT_URL` in Zeile 2
-muss auf dieses Repo zeigen. Installation und `update` holen das neueste **GitHub-Release**,
-deshalb müssen Änderungen am Installationsweg als Release veröffentlicht werden
-(`gh release create vX.Y.Z --generate-notes`, Version vorher in `pyproject.toml` anheben).
+`ct/ledcontroller.sh` and `install/ledcontroller-install.sh` follow the community-scripts
+format. The engine (`build.func` etc.) is loaded at runtime from `community-scripts/core` and
+is not copied into this repo. `_CS_DEFAULT_URL` on line 2 must point to this repo.
+Installation and `update` fetch the latest **GitHub release**, so changes only reach users
+once released (`gh release create vX.Y.Z --generate-notes`; bump the version in
+`pyproject.toml` first).
 
-## Echte Hardware
+## Real hardware
 
-- Befehle an einen echten Controller schalten reales Licht in einer Wohnung. Vor jedem Test
-  gegen echte Hardware die genaue Befehlsfolge nennen und nachfragen.
-- `scripts/discover.py` liest nur und darf jederzeit laufen.
-- Docker auf macOS (Colima) erreicht das LAN nicht. Gegen echte Hardware deshalb mit
-  `uv run` testen.
-- `data/` (gespeicherte Geräteauswahl) ist lokaler Zustand und steht in `.gitignore`.
+- Commands to a real controller switch real lights in someone's home. Before testing against
+  real hardware, state the exact command sequence and ask.
+- `scripts/discover.py` is read-only and may run at any time.
+- Docker on macOS (Colima) cannot reach the LAN. Test against real hardware with `uv run`.
+- `data/` (the saved device selection) is local state and is in `.gitignore`.

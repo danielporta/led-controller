@@ -1,5 +1,5 @@
-// Minimaler Service Worker: Oberfläche offline-fähig cachen, API nie cachen.
-const CACHE = "led-v4";
+// Minimal service worker: cache the UI for offline use, never cache the API.
+const CACHE = "led-v5";
 const ASSETS = ["./", "index.html", "style.css", "app.js", "icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -13,7 +13,7 @@ self.addEventListener("activate", (e) => {
   self.clients.claim();
 });
 
-// Netzwerk zuerst, Cache nur als Rückfall – so kommen Updates sofort an.
+// Network first, cache only as a fallback, so updates arrive immediately.
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.pathname.includes("/api/")) return;

@@ -1,22 +1,115 @@
-// LED-Steuerung – Frontend ohne Build-Schritt.
-// Relative URLs, damit die App auch hinter einem Reverse Proxy unter einem Unterpfad läuft.
+// LED Control – frontend without a build step.
+// Relative URLs, so the app also works behind a reverse proxy under a sub-path.
 
 const $ = (sel) => document.querySelector(sel);
 const app = $(".app");
 
-const EFFECT_LABELS = {
-  colorloop: "Farbwechsel sanft",
-  colorjump: "Farbsprung",
-  colorstrobe: "Farbblitz",
-  random: "Zufallsfarbe",
-  red_fade: "Rot pulsierend", green_fade: "Grün pulsierend", blue_fade: "Blau pulsierend",
-  yellow_fade: "Gelb pulsierend", cyan_fade: "Cyan pulsierend", purple_fade: "Lila pulsierend",
-  white_fade: "Weiß pulsierend",
-  rg_cross_fade: "Rot ↔ Grün", rb_cross_fade: "Rot ↔ Blau", gb_cross_fade: "Grün ↔ Blau",
-  red_strobe: "Rot blitzend", green_strobe: "Grün blitzend", blue_strobe: "Blau blitzend",
-  yellow_strobe: "Gelb blitzend", cyan_strobe: "Cyan blitzend", purple_strobe: "Lila blitzend",
-  white_strobe: "Weiß blitzend",
+// ------------------------------------------------------------------ i18n
+// English is the default; German is used when the browser prefers it.
+// Static texts carry data-i18n (text), data-i18n-aria and data-i18n-placeholder.
+
+const STRINGS = {
+  en: {
+    title: "LED Control",
+    connecting: "Connecting …",
+    power: "On/off",
+    "tab.color": "Color", "tab.white": "White", "tab.mix": "Mix", "tab.effect": "Effects",
+    hue: "Hue", saturation: "Saturation", brightness: "Brightness",
+    colorTemp: "Color temperature", warmWhite: "Warm white", neutral: "Neutral", daylight: "Daylight",
+    "ch.r": "Red", "ch.g": "Green", "ch.b": "Blue", "ch.warm": "Warm white", "ch.cold": "Cold white",
+    mixHint: "Each channel on its own, color and white at the same time.",
+    speed: "Speed",
+    controller: "Controller",
+    scan: "Find controllers",
+    scanning: "Searching …",
+    channels: "LEDs on the strip",
+    ipPlaceholder: "IP address, e.g. 192.168.1.15",
+    ipAddress: "IP address",
+    connect: "Connect",
+    on: "On", off: "Off",
+    unreachable: "Unreachable",
+    noDevice: "No controller selected",
+    serverDown: "Server unreachable – reconnecting …",
+    invalidInput: "Invalid input",
+    controllerUnavailable: "Controller unavailable",
+    oneChannel: "At least one channel must be enabled.",
+    noDeviceHint: "No controller selected yet. Search the network or enter the IP address.",
+    current: "Current: ",
+    error: "Error: ",
+    noneFound: "No controllers found. Server and controller must be on the same network segment.",
+    connected: "Connected",
+    use: "Use",
+    swatch: "Color",
+    effects: {
+      colorloop: "Smooth color cycle", colorjump: "Color jump", colorstrobe: "Color strobe",
+      random: "Random color",
+      red_fade: "Red pulse", green_fade: "Green pulse", blue_fade: "Blue pulse",
+      yellow_fade: "Yellow pulse", cyan_fade: "Cyan pulse", purple_fade: "Purple pulse",
+      white_fade: "White pulse",
+      rg_cross_fade: "Red ↔ Green", rb_cross_fade: "Red ↔ Blue", gb_cross_fade: "Green ↔ Blue",
+      red_strobe: "Red strobe", green_strobe: "Green strobe", blue_strobe: "Blue strobe",
+      yellow_strobe: "Yellow strobe", cyan_strobe: "Cyan strobe", purple_strobe: "Purple strobe",
+      white_strobe: "White strobe",
+    },
+  },
+  de: {
+    title: "LED-Steuerung",
+    connecting: "Verbinde …",
+    power: "Ein/Aus",
+    "tab.color": "Farbe", "tab.white": "Weiß", "tab.mix": "Mischen", "tab.effect": "Effekte",
+    hue: "Farbton", saturation: "Sättigung", brightness: "Helligkeit",
+    colorTemp: "Farbtemperatur", warmWhite: "Warmweiß", neutral: "Neutral", daylight: "Tageslicht",
+    "ch.r": "Rot", "ch.g": "Grün", "ch.b": "Blau", "ch.warm": "Warmweiß", "ch.cold": "Kaltweiß",
+    mixHint: "Jeder Kanal einzeln, auch Farbe und Weiß gleichzeitig.",
+    speed: "Geschwindigkeit",
+    controller: "Controller",
+    scan: "Controller suchen",
+    scanning: "Suche läuft …",
+    channels: "LEDs am Streifen",
+    ipPlaceholder: "IP-Adresse, z. B. 192.168.1.15",
+    ipAddress: "IP-Adresse",
+    connect: "Verbinden",
+    on: "An", off: "Aus",
+    unreachable: "Nicht erreichbar",
+    noDevice: "Kein Controller ausgewählt",
+    serverDown: "Server nicht erreichbar – verbinde neu …",
+    invalidInput: "Ungültige Eingabe",
+    controllerUnavailable: "Controller nicht erreichbar",
+    oneChannel: "Mindestens ein Kanal muss aktiv sein.",
+    noDeviceHint: "Noch kein Controller ausgewählt. Suche im Netz oder gib die IP-Adresse ein.",
+    current: "Aktuell: ",
+    error: "Fehler: ",
+    noneFound: "Keine Controller gefunden. Server und Controller müssen im selben Netzsegment sein.",
+    connected: "Verbunden",
+    use: "Verwenden",
+    swatch: "Farbe",
+    effects: {
+      colorloop: "Farbwechsel sanft", colorjump: "Farbsprung", colorstrobe: "Farbblitz",
+      random: "Zufallsfarbe",
+      red_fade: "Rot pulsierend", green_fade: "Grün pulsierend", blue_fade: "Blau pulsierend",
+      yellow_fade: "Gelb pulsierend", cyan_fade: "Cyan pulsierend", purple_fade: "Lila pulsierend",
+      white_fade: "Weiß pulsierend",
+      rg_cross_fade: "Rot ↔ Grün", rb_cross_fade: "Rot ↔ Blau", gb_cross_fade: "Grün ↔ Blau",
+      red_strobe: "Rot blitzend", green_strobe: "Grün blitzend", blue_strobe: "Blau blitzend",
+      yellow_strobe: "Gelb blitzend", cyan_strobe: "Cyan blitzend", purple_strobe: "Lila blitzend",
+      white_strobe: "Weiß blitzend",
+    },
+  },
 };
+
+const LANG = (navigator.languages ?? [navigator.language])
+  .map((l) => l?.slice(0, 2).toLowerCase())
+  .find((l) => l in STRINGS) ?? "en";
+const T = STRINGS[LANG];
+const t = (key) => T[key] ?? STRINGS.en[key] ?? key;
+
+function translatePage() {
+  document.documentElement.lang = LANG;
+  document.title = t("title");
+  for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
+  for (const el of document.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
+}
 
 const MIX_CHANNELS = ["r", "g", "b", "warm", "cold"];
 
@@ -27,7 +120,7 @@ const SWATCHES = [
 
 let state = null;
 let activeTab = "color";
-let dragging = false; // während des Ziehens keine Server-Updates in die Regler schreiben
+let dragging = false; // while dragging, do not write server updates into the sliders
 
 // ------------------------------------------------------------------ helpers
 
@@ -51,14 +144,14 @@ function rgbToHsv([r, g, b]) {
   return { h: (h * 60 + 360) % 360, s: max ? d / max : 0, v: max };
 }
 
-// Farbtemperatur grob als Anzeigefarbe (nur für die Vorschau)
+// Rough display color for a color temperature (preview only)
 function kelvinToCss(k) {
   const t = (k - 2700) / (6500 - 2700);
   const mix = (a, b) => Math.round(a + (b - a) * t);
   return `rgb(${mix(255, 219)} ${mix(180, 232)} ${mix(107, 255)})`;
 }
 
-// Alle fünf Kanäle grob zu einer Anzeigefarbe addieren (nur für die Vorschau)
+// Roughly add all five channels up to one display color (preview only)
 function mixToCss({ r, g, b, warm, cold }) {
   const WARM = [255, 180, 107], COLD = [219, 232, 255];
   const sum = [r, g, b].map((c, i) => c + (warm * WARM[i] + cold * COLD[i]) / 255);
@@ -66,7 +159,7 @@ function mixToCss({ r, g, b, warm, cold }) {
   return `rgb(${sum.map((c) => Math.round((c * 255) / max)).join(" ")})`;
 }
 
-// Höchstens ein Request pro Intervall, der letzte Wert wird immer gesendet.
+// At most one request per interval; the last value is always sent.
 function throttle(fn, ms = 150) {
   let last = 0, timer = null, pending = null;
   return (...args) => {
@@ -93,13 +186,16 @@ async function post(path, body) {
   });
   const data = await res.json();
   if (!res.ok) {
-    const detail = Array.isArray(data.detail) ? "Ungültige Eingabe" : data.detail;
+    // Server messages are English; show the common cases in the UI language.
+    const detail = res.status === 422 ? t("invalidInput")
+      : res.status === 503 ? t("controllerUnavailable")
+      : data.detail;
     throw new Error(detail ?? res.statusText);
   }
   return data;
 }
 
-// Befehl senden und den zurückgegebenen Zustand anzeigen
+// Send a command and show the returned state
 async function api(path, body) {
   try {
     render(await post(path, body));
@@ -118,9 +214,9 @@ function render(s) {
   const status = $("#status");
   status.className = `status ${s.available ? "ok" : "err"}`;
   $("#status-text").textContent = s.available
-    ? `${s.on ? "An" : "Aus"} · ${s.host}`
-    : s.host ? `${s.error === "Verbinde …" ? "Verbinde …" : "Nicht erreichbar"} (${s.host})`
-    : "Kein Controller ausgewählt";
+    ? `${s.on ? t("on") : t("off")} · ${s.host}`
+    : s.host ? `${s.error_code === "connecting" ? t("connecting") : t("unreachable")} (${s.host})`
+    : t("noDevice");
   renderCurrentDevice();
   applyChannels(s.channels ?? MIX_CHANNELS);
 
@@ -184,7 +280,7 @@ function renderEffects() {
     box.replaceChildren(...list.map((name) => {
       const b = document.createElement("button");
       b.dataset.effect = name;
-      b.textContent = EFFECT_LABELS[name] ?? name;
+      b.textContent = T.effects[name] ?? STRINGS.en.effects[name] ?? name;
       b.addEventListener("click", () =>
         api("effect", { name, speed: +$("#speed").value, brightness: 100 }));
       return b;
@@ -244,7 +340,7 @@ for (const chip of document.querySelectorAll("[data-kelvin]")) {
 $("#swatches").replaceChildren(...SWATCHES.map((rgb) => {
   const b = document.createElement("button");
   b.style.background = `rgb(${rgb.join(" ")})`;
-  b.setAttribute("aria-label", `Farbe rgb(${rgb.join(", ")})`);
+  b.setAttribute("aria-label", `${t("swatch")} rgb(${rgb.join(", ")})`);
   b.addEventListener("click", () => {
     const { h, s } = rgbToHsv(rgb);
     $("#hue").value = Math.round(h);
@@ -255,7 +351,7 @@ $("#swatches").replaceChildren(...SWATCHES.map((rgb) => {
   return b;
 }));
 
-// Bedienelemente an die vorhandenen LEDs anpassen (z. B. Streifen ohne Kaltweiß)
+// Adapt the controls to the LEDs present (e.g. a strip without cold white)
 function applyChannels(channels) {
   const has = (ch) => channels.includes(ch);
   const rgb = has("r") || has("g") || has("b");
@@ -263,7 +359,7 @@ function applyChannels(channels) {
     color: rgb,
     white: has("warm") || has("cold"),
     mix: true,
-    effect: rgb, // die eingebauten Effekte laufen über RGB
+    effect: rgb, // the built-in effects run on RGB
   };
   const tabs = [...document.querySelectorAll("[data-tab]")];
   for (const b of tabs) b.hidden = !visible[b.dataset.tab];
@@ -281,7 +377,7 @@ for (const box of document.querySelectorAll("#channels input")) {
     const channels = [...document.querySelectorAll("#channels input:checked")].map((b) => b.value);
     if (!channels.length) {
       box.checked = true;
-      toast("Mindestens ein Kanal muss aktiv sein.");
+      toast(t("oneChannel"));
       return;
     }
     try {
@@ -310,15 +406,15 @@ for (const b of document.querySelectorAll("[data-tab]")) {
 function renderCurrentDevice() {
   const el = $("#current-device");
   if (!state?.host) {
-    el.textContent = "Noch kein Controller ausgewählt. Suche im Netz oder gib die IP-Adresse ein.";
+    el.textContent = t("noDeviceHint");
     return;
   }
   const strong = document.createElement("strong");
   strong.textContent = state.host;
   const parts = [state.mac && `MAC ${formatMac(state.mac)}`, state.model].filter(Boolean);
-  el.replaceChildren("Aktuell: ", strong, parts.length ? ` · ${parts.join(" · ")}` : "");
-  if (!state.available && state.error && state.error !== "Verbinde …") {
-    el.append(document.createElement("br"), `Fehler: ${state.error}`);
+  el.replaceChildren(t("current"), strong, parts.length ? ` · ${parts.join(" · ")}` : "");
+  if (!state.available && state.error && state.error_code === "unreachable") {
+    el.append(document.createElement("br"), `${t("error")}${state.error}`);
   }
 }
 
@@ -327,7 +423,7 @@ function renderDevices(devices) {
   if (!devices.length) {
     const li = document.createElement("li");
     li.className = "empty";
-    li.textContent = "Keine Controller gefunden. Server und Controller müssen im selben Netzsegment sein.";
+    li.textContent = t("noneFound");
     list.replaceChildren(li);
     return;
   }
@@ -340,7 +436,7 @@ function renderDevices(devices) {
     meta.append(ip, `${formatMac(d.mac)} · ${d.module}`);
     const btn = document.createElement("button");
     btn.className = d.current ? "btn" : "btn primary";
-    btn.textContent = d.current ? "Verbunden" : "Verwenden";
+    btn.textContent = d.current ? t("connected") : t("use");
     btn.disabled = d.current && !!state?.available;
     btn.addEventListener("click", () => selectDevice(d.ip, d.mac));
     li.append(meta, btn);
@@ -360,7 +456,7 @@ async function selectDevice(host, mac) {
 $("#scan").addEventListener("click", async (ev) => {
   const btn = ev.currentTarget;
   btn.disabled = true;
-  btn.textContent = "Suche läuft …";
+  btn.textContent = t("scanning");
   try {
     const { devices } = await post("discover", { timeout: 3 });
     renderDevices(devices);
@@ -368,7 +464,7 @@ $("#scan").addEventListener("click", async (ev) => {
     toast(err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Controller suchen";
+    btn.textContent = t("scan");
   }
 });
 
@@ -388,16 +484,17 @@ function connect() {
     if (first && state.available) {
       const tabForMode = { white: "white", effect: "effect", mixed: "mix" };
       selectTab(tabForMode[state.mode] ?? "color");
-      applyChannels(state.channels ?? MIX_CHANNELS); // falls der Reiter ausgeblendet ist
+      applyChannels(state.channels ?? MIX_CHANNELS); // in case that tab is hidden
     }
     if (first && !state.host) $("#settings").open = true;
   };
   es.onerror = () => {
     $("#status").className = "status err";
-    $("#status-text").textContent = "Server nicht erreichbar – verbinde neu …";
+    $("#status-text").textContent = t("serverDown");
   };
 }
 
+translatePage();
 updateOutputs();
 connect();
 

@@ -76,7 +76,7 @@ class DeviceStore:
         except FileNotFoundError:
             return defaults
         except (OSError, ValueError) as ex:
-            log.warning("Konnte %s nicht lesen: %s", self.path, ex)
+            log.warning("Could not read %s: %s", self.path, ex)
             return defaults
 
     def save(self, cfg: DeviceConfig) -> None:
@@ -87,4 +87,4 @@ class DeviceStore:
             tmp.write_text(json.dumps(data, indent=2))
             tmp.replace(self.path)
         except OSError as ex:
-            log.warning("Konnte %s nicht speichern: %s", self.path, ex)
+            log.warning("Could not save %s: %s", self.path, ex)

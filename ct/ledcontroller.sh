@@ -38,7 +38,7 @@ function update_script() {
     systemctl stop led-controller
     msg_ok "Stopped Service"
 
-    # Die Geräteauswahl liegt in /var/lib/led-controller und bleibt erhalten.
+    # The selected device lives in /var/lib/led-controller and is kept.
     CLEAN_INSTALL=1 fetch_and_deploy_gh_release "led-controller" "danielporta/led-controller" "tarball"
     PYTHON_VERSION="3.12" UV_PROJECT_DIR="/opt/led-controller" setup_uv
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -104,13 +105,20 @@ def test_unavailable_returns_503():
     with TestClient(create_app(controller)) as client:
         assert client.get("/api/state").json()["available"] is False
         assert client.post("/api/power", json={"on": True}).status_code == 503
+        for _ in range(100):
+            state = client.get("/api/state").json()
+            if state["error_code"] != "connecting":
+                break
+            time.sleep(0.01)
+        assert state["error_code"] == "unreachable"
+        assert state["error"] == "timeout"
 
 
 def test_static_ui(ctx):
     client, _ = ctx
     r = client.get("/")
     assert r.status_code == 200
-    assert "LED-Steuerung" in r.text
+    assert "LED Control" in r.text
 
 
 def test_levels_sets_all_five_channels(ctx):

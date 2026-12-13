@@ -1,79 +1,82 @@
 # LED Controller
 
-Selbst gehostete Web-App zur lokalen Steuerung von WLAN-LED-Controllern, die das
-Magic-Home-Protokoll (Zengge) sprechen – ohne Cloud, ohne App, von jedem Gerät im Heimnetz.
+Self-hosted web app for local control of WiFi LED controllers that speak the Magic Home
+(Zengge) protocol. No cloud, no vendor app, from any device on the home network.
 
-Getestet mit: Sunix RGB+CCT-Controller, Modul `HF-LPB100-ZJ200`, Modellcode `0x25`, Firmware 1.
+Tested with: Sunix RGB+CCT controller, module `HF-LPB100-ZJ200`, model code `0x25`, firmware 1.
 
-## Funktionen
+## Features
 
-- Ein/Aus, Farbe (Farbton, Sättigung, Helligkeit, Farbfelder)
-- Weißlicht über Farbtemperatur (2700–6500 K) und Helligkeit
-- Mischen: alle fünf Kanäle (Rot, Grün, Blau, Warmweiß, Kaltweiß) einzeln, auch Farbe und Weiß gleichzeitig
-- Streifen ohne Kaltweiß (oder ohne RGB): vorhandene LEDs unter „Controller“ wählen; Reiter und Regler passen sich an
-- Eingebaute Effekte mit Geschwindigkeit
-- Live-Status per Server-Sent Events: Änderungen, z. B. aus der Magic-Home-App, erscheinen
-  nach spätestens `POLL_INTERVAL` Sekunden auf allen geöffneten Geräten
-- Controller im Netz suchen und in der App auswählen, alternativ IP eingeben
-- Findet den Controller anhand seiner MAC-Adresse automatisch wieder, wenn sich seine IP ändert
-- Installierbar als App (PWA) auf Handy und Tablet
+- On/off, color (hue, saturation, brightness, swatches)
+- White light by color temperature (2700–6500 K) and brightness
+- Mix: all five channels (red, green, blue, warm white, cold white) individually, color and
+  white at the same time
+- Strips without cold white (or without RGB): select the LEDs present under "Controller";
+  tabs and sliders adapt
+- Built-in effects with speed
+- Live state via Server-Sent Events: changes, e.g. from the Magic Home app, show up on every
+  open device within `POLL_INTERVAL` seconds
+- Find controllers on the network and select one in the app, or enter the IP
+- Finds the controller again by its MAC address when its IP changes
+- Installable as an app (PWA) on phones and tablets
+- User interface in English and German, following the browser language
 
-## Aufbau
+## Layout
 
 ```
 src/led_controller/
-  app.py      FastAPI: REST-API, SSE, statische Dateien
-  device.py     Verbindung zum Controller über flux_led, Polling, Befehle, Wiederfinden
-  discovery.py  Suche per UDP-Broadcast (Port 48899)
-  config.py     Einstellungen aus Umgebungsvariablen, gespeicherte Geräteauswahl
-  static/     Weboberfläche (HTML/CSS/JS ohne Build-Schritt)
-scripts/discover.py   Controller im Netz finden und Zustand auslesen (nur lesend)
-ct/, install/         Proxmox-Installer (community-scripts-Format)
-tests/                API-Tests mit simuliertem Controller
+  app.py        FastAPI: REST API, SSE, static files
+  device.py     connection to the controller via flux_led, polling, commands, rediscovery
+  discovery.py  search via UDP broadcast (port 48899)
+  config.py     settings from environment variables, saved device selection
+  static/       web UI (HTML/CSS/JS, no build step)
+scripts/discover.py   find controllers on the network and read their state (read-only)
+ct/, install/         Proxmox installer (community-scripts format)
+tests/                API tests against a simulated controller
 ```
 
-Das Protokoll (TCP 5577) übernimmt [flux_led](https://github.com/lightinglibs/flux_led),
-dieselbe Bibliothek, die auch Home Assistant nutzt.
+The protocol (TCP 5577) is handled by [flux_led](https://github.com/lightinglibs/flux_led),
+the same library Home Assistant uses.
 
-## Konfiguration
+## Configuration
 
-| Variable        | Standard  | Bedeutung                                                   |
-|-----------------|-----------|-------------------------------------------------------------|
-| `LED_HOST`      | –         | IP-Adresse des Controllers (Startwert)                      |
-| `LED_MAC`       | –         | MAC-Adresse (optional, wird sonst automatisch ermittelt)    |
-| `LED_CHANNELS`  | alle      | Vorhandene LEDs, z. B. `r,g,b,warm` für RGB + Warmweiß      |
-| `REDISCOVER`    | `1`       | Controller per MAC suchen, wenn er nicht mehr antwortet     |
-| `DATA_DIR`      | `data`    | Ablage der Geräteauswahl (`device.json`); im Container `/data` |
-| `POLL_INTERVAL` | `5`       | Sekunden zwischen Statusabfragen                            |
-| `HOST`          | `0.0.0.0` | Adresse, an die der Webserver bindet                        |
-| `PORT`          | `8080`    | Port des Webservers                                         |
+| Variable        | Default   | Meaning                                                      |
+|-----------------|-----------|--------------------------------------------------------------|
+| `LED_HOST`      | –         | IP address of the controller (initial value)                 |
+| `LED_MAC`       | –         | MAC address (optional, detected automatically otherwise)     |
+| `LED_CHANNELS`  | all       | LEDs present, e.g. `r,g,b,warm` for RGB + warm white         |
+| `REDISCOVER`    | `1`       | Search for the controller by MAC when it stops answering     |
+| `DATA_DIR`      | `data`    | Where the device selection is stored (`device.json`); `/data` in the container |
+| `POLL_INTERVAL` | `5`       | Seconds between state queries                                |
+| `HOST`          | `0.0.0.0` | Address the web server binds to                              |
+| `PORT`          | `8080`    | Port of the web server                                       |
 
-Ohne `LED_HOST` startet die App ohne Controller; dann im Bereich „Controller“ suchen oder
-die IP eingeben. Eine Auswahl in der App wird in `DATA_DIR/device.json` gespeichert und hat
-Vorrang vor `LED_HOST`/`LED_MAC`. Zum Zurücksetzen die Datei löschen.
+Without `LED_HOST` the app starts without a controller; search for one or enter its IP under
+"Controller". A selection made in the app is stored in `DATA_DIR/device.json` and takes
+precedence over `LED_HOST`/`LED_MAC`. Delete the file to reset it.
 
-### Controller wiederfinden
+### Finding the controller again
 
-Nach der ersten Verbindung ermittelt die App die MAC-Adresse des Controllers und speichert
-sie. Antwortet er später nicht mehr, sucht sie ihn per Broadcast (höchstens alle 30 s).
-Meldet er sich unter einer neuen IP, verbindet sie sich dorthin und speichert die neue IP.
-Die Suche endet, sobald genau dieser Controller antwortet (typisch < 0,1 s). Die feste
-IP im Router bleibt trotzdem sinnvoll.
+After the first connection the app determines the controller's MAC address and stores it.
+If the controller stops answering, the app searches for it by broadcast (at most every 30 s).
+If it answers under a new IP, the app connects there and stores the new IP. The search ends
+as soon as exactly this controller answers (typically < 0.1 s). A fixed IP in the router is
+still a good idea.
 
-## Controller finden (Kommandozeile)
+## Finding controllers (command line)
 
-Für die Fehlersuche gibt es zusätzlich ein eigenständiges Skript:
+For troubleshooting there is also a standalone script:
 
 ```sh
-python3 scripts/discover.py                # Broadcast-Suche im lokalen Netz
-python3 scripts/discover.py 192.168.1.15   # eine bekannte IP direkt abfragen
+python3 scripts/discover.py                # broadcast search on the local network
+python3 scripts/discover.py 192.168.1.15   # query one known IP directly
 ```
 
-Das Skript braucht nur die Python-Standardbibliothek und ändert nichts am Gerät. Die
-Broadcast-Suche wartet immer die volle Zeit (`--timeout`, Standard 3 s) auf Antworten; die
-Abfrage einer bekannten IP dauert etwa 0,3 s.
+The script needs only the Python standard library and changes nothing on the device. The
+broadcast search always waits the full time (`--timeout`, default 3 s) for answers; querying
+a known IP takes about 0.3 s.
 
-## Entwicklung
+## Development
 
 ```sh
 uv sync
@@ -81,48 +84,48 @@ LED_HOST=192.168.1.15 uv run led-controller   # http://localhost:8080
 uv run pytest
 ```
 
-## Installation im Homelab
+## Homelab installation
 
-### Proxmox (LXC, empfohlen)
+### Proxmox (LXC, recommended)
 
-Auf dem **Proxmox-Host** in der Shell ausführen:
+Run in the shell of the **Proxmox host**:
 
 ```sh
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/danielporta/led-controller/main/ct/ledcontroller.sh)"
 ```
 
-Das Skript nutzt die Engine der [community-scripts](https://github.com/community-scripts/core)
-und legt einen unprivilegierten Debian-13-Container an (1 CPU, 512 MB RAM, 3 GB Disk).
-Darin installiert es das neueste Release nach `/opt/led-controller` und richtet den Dienst
-`led-controller` ein. Danach ist die App unter `http://<container-ip>:8080` erreichbar; den
-Controller im Bereich „Controller“ suchen und auswählen.
+The script uses the [community-scripts](https://github.com/community-scripts/core) engine and
+creates an unprivileged Debian 13 container (1 CPU, 512 MB RAM, 3 GB disk). Inside, it
+installs the latest release to `/opt/led-controller` and sets up the `led-controller`
+service. The app is then available at `http://<container-ip>:8080`; search for and select the
+controller under "Controller".
 
-- Einstellungen: `/etc/led-controller.env`, danach `systemctl restart led-controller`
-- Geräteauswahl: `/var/lib/led-controller/device.json`
-- Update: im Container `update` ausführen (holt das neueste Release, die Geräteauswahl bleibt)
+- Settings: `/etc/led-controller.env`, then `systemctl restart led-controller`
+- Device selection: `/var/lib/led-controller/device.json`
+- Update: run `update` in the container (fetches the latest release, keeps the device selection)
 
-Der Container muss an derselben Bridge wie der LED-Controller hängen (meist `vmbr0`),
-damit Suche und Wiederfinden funktionieren.
+The container must be attached to the same bridge as the LED controller (usually `vmbr0`)
+so that search and rediscovery work.
 
-### Docker (Ubuntu-VM oder Proxmox-LXC mit Docker)
+### Docker (Ubuntu VM or Proxmox LXC with Docker)
 
 ```sh
-git clone <repo> led-controller && cd led-controller
-# LED_HOST in compose.yaml prüfen
+git clone https://github.com/danielporta/led-controller.git && cd led-controller
+# check LED_HOST in compose.yaml
 docker compose up -d --build
 ```
 
-Danach erreichbar unter `http://<server-ip>:8080`. Die Compose-Datei nutzt
-`network_mode: host`, weil das Standard-Netz von Docker keine Broadcasts ins Heimnetz
-weiterleitet. Ohne Suche und Wiederfinden ginge auch das normale Netz mit
-`ports: ["8080:8080"]` und `REDISCOVER=0`. Die Geräteauswahl liegt im Volume
-`led-controller-data`.
+The app is then available at `http://<server-ip>:8080`. The compose file uses
+`network_mode: host` because Docker's default network does not forward broadcasts to the
+home network. Without search and rediscovery the normal network would also work, with
+`ports: ["8080:8080"]` and `REDISCOVER=0`. The device selection is kept in the
+`led-controller-data` volume.
 
-### Ohne Docker (systemd)
+### Without Docker (systemd)
 
 ```sh
 curl -LsSf https://astral.sh/uv/install.sh | sh
-git clone <repo> /opt/led-controller && cd /opt/led-controller
+git clone https://github.com/danielporta/led-controller.git /opt/led-controller && cd /opt/led-controller
 uv sync --no-dev
 ```
 
@@ -151,20 +154,20 @@ WantedBy=multi-user.target
 sudo systemctl enable --now led-controller
 ```
 
-### Netzwerk
+### Network
 
-- Für die Steuerung braucht der Server nur eine TCP-Verbindung zu `LED_HOST:5577`. Für
-  Suche und Wiederfinden (UDP-Broadcast) muss er im selben Netzsegment wie der Controller
-  liegen, z. B. eine Proxmox-VM oder ein LXC an `vmbr0`.
-- Die App hat keine Anmeldung. Sie gehört ins Heimnetz bzw. hinter VPN, nicht ins Internet.
-- Als App installieren: Im Browser „Zum Startbildschirm hinzufügen“. Der Offline-Cache
-  (Service Worker) funktioniert nur über HTTPS, z. B. hinter einem Reverse Proxy. Die
-  Steuerung selbst läuft auch über HTTP.
+- For control the server only needs a TCP connection to `LED_HOST:5577`. For search and
+  rediscovery (UDP broadcast) it must be on the same network segment as the controller,
+  e.g. a Proxmox VM or LXC on `vmbr0`.
+- The app has no login. Keep it on the home network or behind a VPN, not on the internet.
+- Installing as an app: "Add to Home Screen" in the browser. The offline cache (service
+  worker) only works over HTTPS, e.g. behind a reverse proxy. Control itself also works over
+  HTTP.
 
-## Neue Version veröffentlichen
+## Publishing a new version
 
-Installation und `update` im Container holen das neueste **GitHub-Release** (nicht nur einen
-Tag):
+Installation and `update` in the container fetch the latest **GitHub release** (a tag alone
+is not enough):
 
 ```sh
 gh release create v0.2.0 --generate-notes
@@ -172,18 +175,20 @@ gh release create v0.2.0 --generate-notes
 
 ## API
 
-| Methode | Pfad          | Body                                             |
-|---------|---------------|--------------------------------------------------|
-| GET     | `/api/state`  | –                                                |
-| GET     | `/api/events` | – (Server-Sent Events, Zustand bei jeder Änderung) |
-| POST    | `/api/power`  | `{"on": true}`                                   |
-| POST    | `/api/color`  | `{"r": 255, "g": 80, "b": 0, "brightness": 70}`  |
-| POST    | `/api/white`  | `{"kelvin": 3000, "brightness": 80}`             |
-| POST    | `/api/levels` | `{"r": 0, "g": 0, "b": 0, "warm": 255, "cold": 40}` |
-| POST    | `/api/effect` | `{"name": "colorloop", "speed": 50, "brightness": 100}` |
-| POST    | `/api/discover` | `{"timeout": 3}` – Controller im Netz suchen    |
-| POST    | `/api/device` | `{"host": "192.168.1.15", "mac": "F0FE6BA66394"}` – Controller wählen |
-| POST    | `/api/channels` | `{"channels": ["r", "g", "b", "warm"]}` – vorhandene LEDs |
+| Method | Path            | Body                                                  |
+|--------|-----------------|-------------------------------------------------------|
+| GET    | `/api/state`    | –                                                     |
+| GET    | `/api/events`   | – (Server-Sent Events, state on every change)         |
+| POST   | `/api/power`    | `{"on": true}`                                        |
+| POST   | `/api/color`    | `{"r": 255, "g": 80, "b": 0, "brightness": 70}`       |
+| POST   | `/api/white`    | `{"kelvin": 3000, "brightness": 80}`                  |
+| POST   | `/api/levels`   | `{"r": 0, "g": 0, "b": 0, "warm": 255, "cold": 40}`   |
+| POST   | `/api/effect`   | `{"name": "colorloop", "speed": 50, "brightness": 100}` |
+| POST   | `/api/discover` | `{"timeout": 3}` – search the network for controllers |
+| POST   | `/api/device`   | `{"host": "192.168.1.15", "mac": "F0FE6BA66394"}` – select a controller |
+| POST   | `/api/channels` | `{"channels": ["r", "g", "b", "warm"]}` – LEDs present |
 
-Helligkeit und Geschwindigkeit in Prozent, Kanalwerte 0–255. Die API eignet sich auch für
-Automationen, z. B. per `curl` aus einem Cronjob.
+Brightness and speed are in percent, channel values 0–255. While the controller is
+unavailable, the state carries `error` (a message) and `error_code` (`no_device`,
+`connecting` or `unreachable`). The API also works for automations, e.g. with `curl` from a
+cron job.

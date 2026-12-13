@@ -96,7 +96,8 @@ class LightController:
         self._last_rediscover = float("-inf")
         self._bulb: Bulb | None = None
         self._ready = False
-        self._error: str | None = "Noch nicht verbunden"
+        self._error: str | None = "Not connected yet"
+        self._error_code: str | None = "connecting"
         self._lock = asyncio.Lock()
         self._wake = asyncio.Event()
         self._state_received = asyncio.Event()
@@ -127,7 +128,7 @@ class LightController:
             try:
                 async with self._lock:
                     if not self.device.host:
-                        self._set_unavailable("Kein Controller ausgewählt")
+                        self._set_unavailable("No controller selected", "no_device")
                     elif not self._ready:
                         await self._connect()
                     else:
@@ -149,7 +150,8 @@ class LightController:
         self._bulb = bulb
         self._ready = True
         self._error = None
-        log.info("Verbunden mit %s (%s)", self.device.host, bulb.model)
+        self._error_code = None
+        log.info("Connected to %s (%s)", self.device.host, bulb.model)
         self._publish()
         if not self.device.mac and self._rediscover_enabled:
             self._spawn(self._learn_mac())
@@ -166,11 +168,12 @@ class LightController:
         self._background.add(task)
         task.add_done_callback(self._background.discard)
 
-    def _set_unavailable(self, msg: str) -> None:
+    def _set_unavailable(self, msg: str, code: str = "unreachable") -> None:
         if self._ready or self._error != msg:
-            log.warning("Controller %s nicht erreichbar: %s", self.device.host, msg)
+            log.warning("Controller %s unavailable: %s", self.device.host, msg)
         self._ready = False
         self._error = msg
+        self._error_code = code
         self._publish()
 
     def _mark_unavailable(self, ex: Exception) -> None:
@@ -188,13 +191,13 @@ class LightController:
         try:
             found = await self._discover(timeout=3.0)
         except OSError as ex:
-            log.info("MAC-Adresse nicht ermittelbar: %s", ex)
+            log.info("Could not determine MAC address: %s", ex)
             return
         match = next((d for d in found if d.ip == host), None)
         if match and self.device.host == host and not self.device.mac:
             self.device = replace(self.device, mac=match.mac)
             self._save()
-            log.info("MAC-Adresse von %s: %s", host, match.mac)
+            log.info("MAC address of %s: %s", host, match.mac)
             self._publish()
 
     async def _rediscover(self) -> bool:
@@ -209,12 +212,12 @@ class LightController:
         try:
             found = await self._discover(timeout=3.0, mac=mac)
         except OSError as ex:
-            log.info("Suche nach %s fehlgeschlagen: %s", mac, ex)
+            log.info("Search for %s failed: %s", mac, ex)
             return False
         match = next((d for d in found if d.mac == mac), None)
         if match is None or match.ip == self.device.host or self.device.mac != mac:
             return False
-        log.info("Controller %s unter neuer IP %s gefunden (vorher %s)", mac, match.ip, self.device.host)
+        log.info("Found controller %s at new IP %s (was %s)", mac, match.ip, self.device.host)
         self.device = replace(self.device, host=match.ip)
         self._save()
         return True
@@ -241,7 +244,8 @@ class LightController:
             self.device = replace(self.device, host=host, mac=normalize_mac(mac) if mac else None)
             self._save()
             await self._close_bulb()
-            self._error = "Verbinde …"
+            self._error = "Connecting"
+            self._error_code = "connecting"
             self._last_rediscover = float("-inf")
         self._publish()
         self._wake.set()
@@ -290,6 +294,8 @@ class LightController:
                 "mac": self.device.mac,
                 "channels": list(self.device.channels),
                 "error": self._error,
+                # Stable code for the UI to translate: no_device, connecting, unreachable.
+                "error_code": self._error_code,
             }
 
         r, g, b, warm, cold = bulb.rgbww
@@ -328,7 +334,7 @@ class LightController:
 
     def _require_bulb(self) -> Bulb:
         if not self._ready or self._bulb is None:
-            raise DeviceUnavailable(self._error or "Controller nicht verbunden")
+            raise DeviceUnavailable(self._error or "Controller not connected")
         return self._bulb
 
     async def _command(self, action: Callable[[Bulb], Any], turn_on: bool = True) -> dict[str, Any]:
@@ -384,7 +390,7 @@ class LightController:
                 await bulb.async_set_levels(0, 0, 0, warm, cold)
 
         else:
-            raise ValueError("Keine Weißkanäle aktiviert")
+            raise ValueError("No white channels enabled")
 
         return await self._command(action)
 
@@ -406,7 +412,7 @@ class LightController:
 
     async def set_effect(self, name: str, speed: int, brightness: int) -> dict[str, Any]:
         if name not in self._require_bulb().effect_list:
-            raise ValueError(f"Unbekannter Effekt: {name}")
+            raise ValueError(f"Unknown effect: {name}")
 
         async def action(bulb: Bulb) -> None:
             await bulb.async_set_effect(name, speed, brightness)

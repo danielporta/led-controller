@@ -62,7 +62,7 @@ class _Collector(asyncio.DatagramProtocol):
             self.done.set_result(None)
 
     def error_received(self, exc: Exception) -> None:
-        log.debug("Discovery-Fehler: %s", exc)
+        log.debug("Discovery error: %s", exc)
 
 
 async def discover(
