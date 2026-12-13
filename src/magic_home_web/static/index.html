@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111318">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>LED-Steuerung</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div class="title">
+        <h1>LED-Steuerung</h1>
+        <p class="status" id="status"><span class="dot"></span><span id="status-text">Verbinde …</span></p>
+      </div>
+      <button class="power" id="power" aria-pressed="false" aria-label="Ein/Aus" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+
+    <div class="preview" id="preview" aria-hidden="true"></div>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="color" aria-selected="true">Farbe</button>
+      <button role="tab" data-tab="white" aria-selected="false">Weiß</button>
+      <button role="tab" data-tab="effect" aria-selected="false">Effekte</button>
+    </nav>
+
+    <section class="panel" data-panel="color">
+      <label class="field">
+        <span>Farbton</span>
+        <input type="range" id="hue" class="slider hue" min="0" max="359" value="0">
+      </label>
+      <label class="field">
+        <span>Sättigung</span>
+        <input type="range" id="sat" class="slider sat" min="0" max="100" value="100">
+      </label>
+      <label class="field">
+        <span>Helligkeit <output id="color-bri-out">100 %</output></span>
+        <input type="range" id="color-bri" class="slider bri" min="1" max="100" value="100">
+      </label>
+      <div class="swatches" id="swatches"></div>
+    </section>
+
+    <section class="panel" data-panel="white" hidden>
+      <label class="field">
+        <span>Farbtemperatur <output id="kelvin-out">4000 K</output></span>
+        <input type="range" id="kelvin" class="slider kelvin" min="2700" max="6500" step="50" value="4000">
+      </label>
+      <label class="field">
+        <span>Helligkeit <output id="white-bri-out">100 %</output></span>
+        <input type="range" id="white-bri" class="slider bri" min="1" max="100" value="100">
+      </label>
+      <div class="chips">
+        <button class="chip" data-kelvin="2700">Warmweiß</button>
+        <button class="chip" data-kelvin="4000">Neutral</button>
+        <button class="chip" data-kelvin="6500">Tageslicht</button>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="effect" hidden>
+      <label class="field">
+        <span>Geschwindigkeit <output id="speed-out">50 %</output></span>
+        <input type="range" id="speed" class="slider bri" min="1" max="100" value="50">
+      </label>
+      <div class="effects" id="effects"></div>
+    </section>
+
+    <details class="settings" id="settings">
+      <summary>Controller</summary>
+      <div class="settings-body">
+        <p class="current" id="current-device">–</p>
+        <button class="btn" id="scan" type="button">Controller suchen</button>
+        <ul class="devices" id="devices" aria-live="polite"></ul>
+        <form class="manual" id="manual">
+          <input id="manual-ip" type="text" inputmode="decimal" autocomplete="off"
+                 placeholder="IP-Adresse, z. B. 192.168.1.15" aria-label="IP-Adresse" required>
+          <button class="btn" type="submit">Verbinden</button>
+        </form>
+      </div>
+    </details>
+
+    <p class="toast" id="toast" role="status" aria-live="polite"></p>
+  </main>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

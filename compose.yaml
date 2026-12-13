@@ -1,0 +1,18 @@
+services:
+  magic-home-web:
+    build: .
+    container_name: magic-home-web
+    restart: unless-stopped
+    # Host-Netzwerk, damit die Suche (UDP-Broadcast) das Heimnetz erreicht.
+    # Die App lauscht dann direkt auf PORT des Servers.
+    network_mode: host
+    environment:
+      LED_HOST: 192.168.1.15   # Startwert; eine Auswahl in der App hat Vorrang
+      # LED_MAC: F0FE6BA66394  # optional, wird sonst automatisch ermittelt
+      PORT: "8080"
+      POLL_INTERVAL: "5"
+    volumes:
+      - magic-home-data:/data
+
+volumes:
+  magic-home-data:

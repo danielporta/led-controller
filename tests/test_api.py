@@ -1,0 +1,111 @@
+"""API tests against a fake controller (no hardware needed)."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from magic_home_web.app import create_app
+from magic_home_web.config import DeviceConfig
+from magic_home_web.device import LightController
+
+from fakes import FakeBulb
+
+
+@pytest.fixture
+def ctx():
+    bulbs: list[FakeBulb] = []
+
+    def factory(host: str) -> FakeBulb:
+        bulbs.append(FakeBulb(host))
+        return bulbs[-1]
+
+    async def no_discovery(**_kw):
+        return []
+
+    controller = LightController(
+        DeviceConfig(host="10.0.0.2", mac="AABBCCDDEEFF"),
+        poll_interval=0.01,
+        bulb_factory=factory,
+        discover_fn=no_discovery,
+    )
+    with TestClient(create_app(controller)) as client:
+        # wait for the background task to connect
+        for _ in range(100):
+            if client.get("/api/state").json()["available"]:
+                break
+        yield client, bulbs[0]
+
+
+def test_state(ctx):
+    client, _ = ctx
+    s = client.get("/api/state").json()
+    assert s["available"] is True
+    assert s["mode"] == "white"
+    assert s["levels"] == {"r": 0, "g": 0, "b": 0, "warm": 255, "cold": 255}
+
+
+def test_color_turns_on_and_clears_white(ctx):
+    client, bulb = ctx
+    s = client.post("/api/color", json={"r": 255, "g": 0, "b": 0, "brightness": 50}).json()
+    assert bulb.calls[0] == ("on",)
+    assert bulb.calls[1] == ("levels", 255, 0, 0, 0, 0, 128)
+    assert s["on"] is True
+    assert s["mode"] == "color"
+
+
+def test_white_clamps_kelvin(ctx):
+    client, bulb = ctx
+    client.post("/api/white", json={"kelvin": 9000, "brightness": 100})
+    assert bulb.calls[-1] == ("white", 6500, 255)
+
+
+def test_power_off(ctx):
+    client, bulb = ctx
+    client.post("/api/power", json={"on": True})
+    s = client.post("/api/power", json={"on": False}).json()
+    assert s["on"] is False
+    assert bulb.calls[-1] == ("off",)
+
+
+def test_effect(ctx):
+    client, bulb = ctx
+    s = client.post("/api/effect", json={"name": "colorloop", "speed": 70}).json()
+    assert s["mode"] == "effect"
+    assert bulb.calls[-1] == ("effect", "colorloop", 70, 100)
+
+
+def test_unknown_effect_rejected_without_side_effects(ctx):
+    client, bulb = ctx
+    r = client.post("/api/effect", json={"name": "nope"})
+    assert r.status_code == 422
+    assert bulb.calls == []
+    assert client.get("/api/state").json()["available"] is True
+
+
+def test_validation(ctx):
+    client, _ = ctx
+    assert client.post("/api/color", json={"r": 300, "g": 0, "b": 0}).status_code == 422
+
+
+def test_unavailable_returns_503():
+    class Broken(FakeBulb):
+        async def async_setup(self, cb):
+            raise TimeoutError("timeout")
+
+    async def no_discovery(**_kw):
+        return []
+
+    controller = LightController(
+        DeviceConfig(host="10.0.0.3"), poll_interval=0.01, bulb_factory=Broken, discover_fn=no_discovery
+    )
+    with TestClient(create_app(controller)) as client:
+        assert client.get("/api/state").json()["available"] is False
+        assert client.post("/api/power", json={"on": True}).status_code == 503
+
+
+def test_static_ui(ctx):
+    client, _ = ctx
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "LED-Steuerung" in r.text
