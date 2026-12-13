@@ -18,6 +18,8 @@ const EFFECT_LABELS = {
   white_strobe: "Weiß blitzend",
 };
 
+const MIX_CHANNELS = ["r", "g", "b", "warm", "cold"];
+
 const SWATCHES = [
   [255, 0, 0], [255, 96, 0], [255, 190, 0], [0, 255, 0],
   [0, 255, 200], [0, 80, 255], [140, 0, 255], [255, 0, 140],
@@ -54,6 +56,14 @@ function kelvinToCss(k) {
   const t = (k - 2700) / (6500 - 2700);
   const mix = (a, b) => Math.round(a + (b - a) * t);
   return `rgb(${mix(255, 219)} ${mix(180, 232)} ${mix(107, 255)})`;
+}
+
+// Alle fünf Kanäle grob zu einer Anzeigefarbe addieren (nur für die Vorschau)
+function mixToCss({ r, g, b, warm, cold }) {
+  const WARM = [255, 180, 107], COLD = [219, 232, 255];
+  const sum = [r, g, b].map((c, i) => c + (warm * WARM[i] + cold * COLD[i]) / 255);
+  const max = Math.max(...sum) || 1;
+  return `rgb(${sum.map((c) => Math.round((c * 255) / max)).join(" ")})`;
 }
 
 // Höchstens ein Request pro Intervall, der letzte Wert wird immer gesendet.
@@ -131,6 +141,7 @@ function render(s) {
     $("#kelvin").value = s.color_temp;
     $("#white-bri").value = Math.max(1, s.brightness);
   }
+  for (const ch of MIX_CHANNELS) $(`#mix-${ch}`).value = s.levels[ch];
   $("#kelvin").min = s.min_temp;
   $("#kelvin").max = s.max_temp;
   $("#speed").value = s.speed || $("#speed").value;
@@ -145,6 +156,7 @@ function updatePreview() {
   if (!s || !s.available) return;
   let color;
   if (s.mode === "white") color = kelvinToCss(s.color_temp);
+  else if (s.mode === "mixed") color = mixToCss(s.levels);
   else color = `rgb(${s.hue_rgb.join(" ")})`;
   app.style.setProperty("--glow", color);
   preview.style.opacity = s.on ? 0.35 + 0.65 * (s.brightness / 100) : 1;
@@ -157,6 +169,9 @@ function updateOutputs() {
   $("#white-bri-out").value = `${$("#white-bri").value} %`;
   $("#kelvin-out").value = `${$("#kelvin").value} K`;
   $("#speed-out").value = `${$("#speed").value} %`;
+  for (const ch of MIX_CHANNELS) {
+    $(`#mix-${ch}-out`).value = `${Math.round($(`#mix-${ch}`).value * 100 / 255)} %`;
+  }
 }
 
 let effectsRendered = "";
@@ -191,6 +206,10 @@ const sendWhite = throttle(() => {
   api("white", { kelvin: +$("#kelvin").value, brightness: +$("#white-bri").value });
 });
 
+const sendMix = throttle(() => {
+  api("levels", Object.fromEntries(MIX_CHANNELS.map((ch) => [ch, +$(`#mix-${ch}`).value])));
+});
+
 const sendEffectSpeed = throttle(() => {
   if (state?.effect) api("effect", { name: state.effect, speed: +$("#speed").value, brightness: 100 });
 }, 300);
@@ -209,6 +228,7 @@ bindSlider("#color-bri", sendColor);
 bindSlider("#kelvin", sendWhite);
 bindSlider("#white-bri", sendWhite);
 bindSlider("#speed", sendEffectSpeed);
+for (const ch of MIX_CHANNELS) bindSlider(`#mix-${ch}`, sendMix);
 
 $("#power").addEventListener("click", () => api("power", { on: !state?.on }));
 
@@ -328,7 +348,8 @@ function connect() {
     const first = state === null;
     render(JSON.parse(ev.data));
     if (first && state.available) {
-      selectTab(state.mode === "white" ? "white" : state.mode === "effect" ? "effect" : "color");
+      const tabForMode = { white: "white", effect: "effect", mixed: "mix" };
+      selectTab(tabForMode[state.mode] ?? "color");
     }
     if (first && !state.host) $("#settings").open = true;
   };

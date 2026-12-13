@@ -109,3 +109,12 @@ def test_static_ui(ctx):
     r = client.get("/")
     assert r.status_code == 200
     assert "LED-Steuerung" in r.text
+
+
+def test_levels_sets_all_five_channels(ctx):
+    client, bulb = ctx
+    s = client.post("/api/levels", json={"r": 36, "g": 0, "b": 10, "warm": 255, "cold": 128}).json()
+    assert bulb.calls[-1] == ("levels", 36, 0, 10, 255, 128, None)
+    assert s["levels"] == {"r": 36, "g": 0, "b": 10, "warm": 255, "cold": 128}
+    assert s["mode"] == "mixed"
+    assert client.post("/api/levels", json={"r": 0, "g": 0, "b": 0, "warm": 256, "cold": 0}).status_code == 422

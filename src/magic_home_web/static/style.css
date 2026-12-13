@@ -14,6 +14,8 @@
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html, body {
   margin: 0;
   background: var(--bg);
@@ -85,7 +87,7 @@ h1 { font-size: 1.5rem; margin: 0; font-weight: 650; }
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   background: var(--surface);
   border-radius: 12px;
   padding: 4px;
@@ -94,6 +96,7 @@ h1 { font-size: 1.5rem; margin: 0; font-weight: 650; }
 }
 .tabs button {
   border: 0;
+  font-size: .9rem;
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -152,6 +155,13 @@ output { color: var(--text); font-variant-numeric: tabular-nums; }
 .slider.sat { background: linear-gradient(90deg, #fff, var(--hue-color, #f00)); }
 .slider.bri { background: linear-gradient(90deg, #2a2e38, #c9ccd3); }
 .slider.kelvin { background: linear-gradient(90deg, #ffb46b, #fff4e6 50%, #dbe8ff); }
+.slider.ch-r { background: linear-gradient(90deg, #2a2e38, #ff3b3b); }
+.slider.ch-g { background: linear-gradient(90deg, #2a2e38, #2fdc5a); }
+.slider.ch-b { background: linear-gradient(90deg, #2a2e38, #3b6bff); }
+.slider.ch-warm { background: linear-gradient(90deg, #2a2e38, #ffb46b); }
+.slider.ch-cold { background: linear-gradient(90deg, #2a2e38, #dbe8ff); }
+
+.hint { margin: 0; color: var(--muted); font-size: .8rem; }
 
 .swatches {
   display: grid;

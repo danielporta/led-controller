@@ -29,6 +29,7 @@
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="color" aria-selected="true">Farbe</button>
       <button role="tab" data-tab="white" aria-selected="false">Weiß</button>
+      <button role="tab" data-tab="mix" aria-selected="false">Mischen</button>
       <button role="tab" data-tab="effect" aria-selected="false">Effekte</button>
     </nav>
 
@@ -62,6 +63,30 @@
         <button class="chip" data-kelvin="4000">Neutral</button>
         <button class="chip" data-kelvin="6500">Tageslicht</button>
       </div>
+    </section>
+
+    <section class="panel" data-panel="mix" hidden>
+      <label class="field">
+        <span>Rot <output id="mix-r-out">0 %</output></span>
+        <input type="range" id="mix-r" class="slider ch-r" min="0" max="255" value="0" data-channel="r">
+      </label>
+      <label class="field">
+        <span>Grün <output id="mix-g-out">0 %</output></span>
+        <input type="range" id="mix-g" class="slider ch-g" min="0" max="255" value="0" data-channel="g">
+      </label>
+      <label class="field">
+        <span>Blau <output id="mix-b-out">0 %</output></span>
+        <input type="range" id="mix-b" class="slider ch-b" min="0" max="255" value="0" data-channel="b">
+      </label>
+      <label class="field">
+        <span>Warmweiß <output id="mix-warm-out">0 %</output></span>
+        <input type="range" id="mix-warm" class="slider ch-warm" min="0" max="255" value="0" data-channel="warm">
+      </label>
+      <label class="field">
+        <span>Kaltweiß <output id="mix-cold-out">0 %</output></span>
+        <input type="range" id="mix-cold" class="slider ch-cold" min="0" max="255" value="0" data-channel="cold">
+      </label>
+      <p class="hint">Alle fünf Kanäle einzeln, auch Farbe und Weiß gleichzeitig.</p>
     </section>
 
     <section class="panel" data-panel="effect" hidden>

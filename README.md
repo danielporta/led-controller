@@ -9,6 +9,7 @@ Getestet mit: Sunix RGB+CCT-Controller, Modul `HF-LPB100-ZJ200`, Modellcode `0x2
 
 - Ein/Aus, Farbe (Farbton, Sättigung, Helligkeit, Farbfelder)
 - Weißlicht über Farbtemperatur (2700–6500 K) und Helligkeit
+- Mischen: alle fünf Kanäle (Rot, Grün, Blau, Warmweiß, Kaltweiß) einzeln, auch Farbe und Weiß gleichzeitig
 - Eingebaute Effekte mit Geschwindigkeit
 - Live-Status per Server-Sent Events: Änderungen, z. B. aus der Magic-Home-App, erscheinen
   nach spätestens `POLL_INTERVAL` Sekunden auf allen geöffneten Geräten
