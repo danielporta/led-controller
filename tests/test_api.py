@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
-from magic_home_web.app import create_app
-from magic_home_web.config import DeviceConfig
-from magic_home_web.device import LightController
+from led_controller.app import create_app
+from led_controller.config import DeviceConfig, DeviceStore
+from led_controller.device import LightController
 
 from fakes import FakeBulb
 
@@ -118,3 +120,65 @@ def test_levels_sets_all_five_channels(ctx):
     assert s["levels"] == {"r": 36, "g": 0, "b": 10, "warm": 255, "cold": 128}
     assert s["mode"] == "mixed"
     assert client.post("/api/levels", json={"r": 0, "g": 0, "b": 0, "warm": 256, "cold": 0}).status_code == 422
+
+
+@pytest.fixture
+def rgbw_ctx(tmp_path):
+    """Strip with RGB + warm white only (no cold white), like the real one."""
+    bulbs: list[FakeBulb] = []
+
+    def factory(host: str) -> FakeBulb:
+        bulbs.append(FakeBulb(host))
+        return bulbs[-1]
+
+    async def no_discovery(**_kw):
+        return []
+
+    controller = LightController(
+        DeviceConfig(host="10.0.0.2", mac="AABBCCDDEEFF", channels=("r", "g", "b", "warm")),
+        poll_interval=0.01,
+        bulb_factory=factory,
+        store=DeviceStore(tmp_path),
+        discover_fn=no_discovery,
+    )
+    with TestClient(create_app(controller)) as client:
+        for _ in range(100):
+            if client.get("/api/state").json()["available"]:
+                break
+        yield client, bulbs[0], tmp_path
+
+
+def test_white_with_warm_only_ignores_kelvin(rgbw_ctx):
+    client, bulb, _ = rgbw_ctx
+    client.post("/api/white", json={"kelvin": 6500, "brightness": 40})
+    assert bulb.calls[-1] == ("levels", 0, 0, 0, 102, 0, None)
+
+
+def test_levels_zero_disabled_channels(rgbw_ctx):
+    client, bulb, _ = rgbw_ctx
+    s = client.post("/api/levels", json={"r": 10, "g": 20, "b": 30, "warm": 40, "cold": 50}).json()
+    assert bulb.calls[-1] == ("levels", 10, 20, 30, 40, 0, None)
+    assert s["channels"] == ["r", "g", "b", "warm"]
+
+
+def test_set_channels_persists_and_sends_nothing(rgbw_ctx):
+    client, bulb, tmp_path = rgbw_ctx
+    s = client.post("/api/channels", json={"channels": ["warm", "r", "g", "b", "cold"]}).json()
+    assert s["channels"] == ["r", "g", "b", "warm", "cold"]
+    assert bulb.calls == []
+    saved = json.loads((tmp_path / "device.json").read_text())
+    assert saved["channels"] == ["r", "g", "b", "warm", "cold"]
+
+
+def test_set_channels_validation(rgbw_ctx):
+    client, _, _ = rgbw_ctx
+    assert client.post("/api/channels", json={"channels": []}).status_code == 422
+    assert client.post("/api/channels", json={"channels": ["uv"]}).status_code == 422
+
+
+def test_white_without_white_channels_is_rejected(rgbw_ctx):
+    client, bulb, _ = rgbw_ctx
+    client.post("/api/channels", json={"channels": ["r", "g", "b"]})
+    r = client.post("/api/white", json={"kelvin": 3000})
+    assert r.status_code == 422
+    assert bulb.calls == []

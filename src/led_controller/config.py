@@ -15,6 +15,7 @@ log = logging.getLogger(__name__)
 class Settings:
     led_host: str | None
     led_mac: str | None
+    led_channels: tuple[str, ...]
     poll_interval: float
     rediscover: bool
     data_dir: Path
@@ -26,6 +27,7 @@ class Settings:
         return cls(
             led_host=os.environ.get("LED_HOST") or None,
             led_mac=os.environ.get("LED_MAC") or None,
+            led_channels=parse_channels(os.environ.get("LED_CHANNELS", "")),
             poll_interval=float(os.environ.get("POLL_INTERVAL", "5")),
             rediscover=os.environ.get("REDISCOVER", "1").lower() not in ("0", "false", "no"),
             data_dir=Path(os.environ.get("DATA_DIR", "data")),
@@ -34,12 +36,28 @@ class Settings:
         )
 
 
-@dataclass
+CHANNELS: tuple[str, ...] = ("r", "g", "b", "warm", "cold")
+
+
+def parse_channels(value: object) -> tuple[str, ...]:
+    """Normalise a channel list ("r,g,b,warm" or a list) to CHANNELS order; empty/invalid -> all."""
+    items = value.split(",") if isinstance(value, str) else value if isinstance(value, list | tuple) else ()
+    wanted = {str(c).strip().lower() for c in items}
+    result = tuple(c for c in CHANNELS if c in wanted)
+    return result or CHANNELS
+
+
+@dataclass(frozen=True)
 class DeviceConfig:
-    """The controller the app talks to. Persisted as JSON so UI changes survive restarts."""
+    """The controller the app talks to. Persisted as JSON so UI changes survive restarts.
+
+    `channels` lists the outputs that actually have LEDs attached, e.g. an RGB +
+    warm white strip leaves out "cold".
+    """
 
     host: str | None = None
     mac: str | None = None
+    channels: tuple[str, ...] = CHANNELS
 
 
 class DeviceStore:
@@ -50,7 +68,11 @@ class DeviceStore:
         """Saved device wins over environment defaults (it was chosen in the UI)."""
         try:
             data = json.loads(self.path.read_text())
-            return DeviceConfig(host=data.get("host") or defaults.host, mac=data.get("mac") or defaults.mac)
+            return DeviceConfig(
+                host=data.get("host") or defaults.host,
+                mac=data.get("mac") or defaults.mac,
+                channels=parse_channels(data["channels"]) if "channels" in data else defaults.channels,
+            )
         except FileNotFoundError:
             return defaults
         except (OSError, ValueError) as ex:
@@ -61,7 +83,8 @@ class DeviceStore:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"host": cfg.host, "mac": cfg.mac}, indent=2))
+            data = {"host": cfg.host, "mac": cfg.mac, "channels": list(cfg.channels)}
+            tmp.write_text(json.dumps(data, indent=2))
             tmp.replace(self.path)
         except OSError as ex:
             log.warning("Konnte %s nicht speichern: %s", self.path, ex)

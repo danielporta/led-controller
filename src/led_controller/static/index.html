@@ -50,7 +50,7 @@
     </section>
 
     <section class="panel" data-panel="white" hidden>
-      <label class="field">
+      <label class="field" id="kelvin-field">
         <span>Farbtemperatur <output id="kelvin-out">4000 K</output></span>
         <input type="range" id="kelvin" class="slider kelvin" min="2700" max="6500" step="50" value="4000">
       </label>
@@ -58,7 +58,7 @@
         <span>Helligkeit <output id="white-bri-out">100 %</output></span>
         <input type="range" id="white-bri" class="slider bri" min="1" max="100" value="100">
       </label>
-      <div class="chips">
+      <div class="chips" id="kelvin-chips">
         <button class="chip" data-kelvin="2700">Warmweiß</button>
         <button class="chip" data-kelvin="4000">Neutral</button>
         <button class="chip" data-kelvin="6500">Tageslicht</button>
@@ -86,7 +86,7 @@
         <span>Kaltweiß <output id="mix-cold-out">0 %</output></span>
         <input type="range" id="mix-cold" class="slider ch-cold" min="0" max="255" value="0" data-channel="cold">
       </label>
-      <p class="hint">Alle fünf Kanäle einzeln, auch Farbe und Weiß gleichzeitig.</p>
+      <p class="hint">Jeder Kanal einzeln, auch Farbe und Weiß gleichzeitig.</p>
     </section>
 
     <section class="panel" data-panel="effect" hidden>
@@ -103,6 +103,14 @@
         <p class="current" id="current-device">–</p>
         <button class="btn" id="scan" type="button">Controller suchen</button>
         <ul class="devices" id="devices" aria-live="polite"></ul>
+        <fieldset class="channels" id="channels">
+          <legend>LEDs am Streifen</legend>
+          <label><input type="checkbox" value="r" checked> Rot</label>
+          <label><input type="checkbox" value="g" checked> Grün</label>
+          <label><input type="checkbox" value="b" checked> Blau</label>
+          <label><input type="checkbox" value="warm" checked> Warmweiß</label>
+          <label><input type="checkbox" value="cold" checked> Kaltweiß</label>
+        </fieldset>
         <form class="manual" id="manual">
           <input id="manual-ip" type="text" inputmode="decimal" autocomplete="off"
                  placeholder="IP-Adresse, z. B. 192.168.1.15" aria-label="IP-Adresse" required>

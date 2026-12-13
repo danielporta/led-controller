@@ -1,7 +1,7 @@
 services:
-  magic-home-web:
+  led-controller:
     build: .
-    container_name: magic-home-web
+    container_name: led-controller
     restart: unless-stopped
     # Host-Netzwerk, damit die Suche (UDP-Broadcast) das Heimnetz erreicht.
     # Die App lauscht dann direkt auf PORT des Servers.
@@ -12,7 +12,7 @@ services:
       PORT: "8080"
       POLL_INTERVAL: "5"
     volumes:
-      - magic-home-data:/data
+      - led-controller-data:/data
 
 volumes:
-  magic-home-data:
+  led-controller-data:

@@ -1,7 +1,7 @@
 [project]
-name = "magic-home-web"
+name = "led-controller"
 version = "0.1.0"
-description = "Self-hosted web app for local control of Magic Home (Zengge) LED controllers"
+description = "Self-hosted web app for local control of WiFi LED controllers (Magic Home/Zengge protocol)"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.168.0",
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.scripts]
-magic-home-web = "magic_home_web:main"
+led-controller = "led_controller:main"
 
 [dependency-groups]
 dev = [

@@ -7,7 +7,7 @@ import json
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -52,6 +52,10 @@ class DeviceIn(BaseModel):
     mac: str | None = Field(default=None, pattern=r"^[0-9A-Fa-f:\-]{12,17}$")
 
 
+class ChannelsIn(BaseModel):
+    channels: list[Literal["r", "g", "b", "warm", "cold"]] = Field(min_length=1)
+
+
 class DiscoverIn(BaseModel):
     timeout: float = Field(default=3.0, ge=0.5, le=15)
 
@@ -66,7 +70,9 @@ def create_app(controller: LightController | None = None) -> FastAPI:
     settings = Settings.from_env()
     if controller is None:
         store = DeviceStore(settings.data_dir)
-        device = store.load(DeviceConfig(host=settings.led_host, mac=settings.led_mac))
+        device = store.load(
+            DeviceConfig(host=settings.led_host, mac=settings.led_mac, channels=settings.led_channels)
+        )
         controller = LightController(
             device,
             poll_interval=settings.poll_interval,
@@ -83,7 +89,7 @@ def create_app(controller: LightController | None = None) -> FastAPI:
         finally:
             await light.stop()
 
-    app = FastAPI(title="Magic Home Web", lifespan=lifespan)
+    app = FastAPI(title="LED Controller", lifespan=lifespan)
 
     async def run(coro: Any) -> dict[str, Any]:
         try:
@@ -130,6 +136,11 @@ def create_app(controller: LightController | None = None) -> FastAPI:
     async def select_device(body: DeviceIn) -> dict[str, Any]:
         """Use another controller; the choice is saved in DATA_DIR."""
         return await light.set_device(body.host, body.mac)
+
+    @app.post("/api/channels")
+    async def select_channels(body: ChannelsIn) -> dict[str, Any]:
+        """Which outputs have LEDs attached (e.g. no cold white); saved in DATA_DIR."""
+        return await light.set_channels(body.channels)
 
     @app.get("/api/events")
     async def events(request: Request) -> StreamingResponse:

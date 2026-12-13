@@ -122,6 +122,7 @@ function render(s) {
     : s.host ? `${s.error === "Verbinde …" ? "Verbinde …" : "Nicht erreichbar"} (${s.host})`
     : "Kein Controller ausgewählt";
   renderCurrentDevice();
+  applyChannels(s.channels ?? MIX_CHANNELS);
 
   const power = $("#power");
   power.disabled = !s.available;
@@ -254,6 +255,43 @@ $("#swatches").replaceChildren(...SWATCHES.map((rgb) => {
   return b;
 }));
 
+// Bedienelemente an die vorhandenen LEDs anpassen (z. B. Streifen ohne Kaltweiß)
+function applyChannels(channels) {
+  const has = (ch) => channels.includes(ch);
+  const rgb = has("r") || has("g") || has("b");
+  const visible = {
+    color: rgb,
+    white: has("warm") || has("cold"),
+    mix: true,
+    effect: rgb, // die eingebauten Effekte laufen über RGB
+  };
+  const tabs = [...document.querySelectorAll("[data-tab]")];
+  for (const b of tabs) b.hidden = !visible[b.dataset.tab];
+  $(".tabs").style.gridTemplateColumns = `repeat(${tabs.filter((b) => !b.hidden).length}, 1fr)`;
+  const cct = has("warm") && has("cold");
+  $("#kelvin-field").hidden = !cct;
+  $("#kelvin-chips").hidden = !cct;
+  for (const ch of MIX_CHANNELS) $(`#mix-${ch}`).closest(".field").hidden = !has(ch);
+  for (const box of document.querySelectorAll("#channels input")) box.checked = has(box.value);
+  if (!visible[activeTab]) selectTab(Object.keys(visible).find((t) => visible[t]));
+}
+
+for (const box of document.querySelectorAll("#channels input")) {
+  box.addEventListener("change", async () => {
+    const channels = [...document.querySelectorAll("#channels input:checked")].map((b) => b.value);
+    if (!channels.length) {
+      box.checked = true;
+      toast("Mindestens ein Kanal muss aktiv sein.");
+      return;
+    }
+    try {
+      render(await post("channels", { channels }));
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
 function selectTab(tab) {
   activeTab = tab;
   for (const b of document.querySelectorAll("[data-tab]")) {
@@ -350,6 +388,7 @@ function connect() {
     if (first && state.available) {
       const tabForMode = { white: "white", effect: "effect", mixed: "mix" };
       selectTab(tabForMode[state.mode] ?? "color");
+      applyChannels(state.channels ?? MIX_CHANNELS); // falls der Reiter ausgeblendet ist
     }
     if (first && !state.host) $("#settings").open = true;
   };

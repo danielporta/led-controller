@@ -1,4 +1,4 @@
-"""Magic Home Web: local web control for Magic Home LED controllers."""
+"""LED Controller: local web control for Magic Home LED controllers."""
 
 import logging
 

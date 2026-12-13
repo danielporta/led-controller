@@ -11,12 +11,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from dataclasses import replace
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
 from flux_led.aio import AIOWifiLedBulb
 
-from .config import DeviceConfig, DeviceStore
+from .config import DeviceConfig, DeviceStore, parse_channels
 from .discovery import Found, discover, normalize_mac
 
 log = logging.getLogger(__name__)
@@ -191,7 +192,7 @@ class LightController:
             return
         match = next((d for d in found if d.ip == host), None)
         if match and self.device.host == host and not self.device.mac:
-            self.device = DeviceConfig(host=host, mac=match.mac)
+            self.device = replace(self.device, mac=match.mac)
             self._save()
             log.info("MAC-Adresse von %s: %s", host, match.mac)
             self._publish()
@@ -214,7 +215,7 @@ class LightController:
         if match is None or match.ip == self.device.host or self.device.mac != mac:
             return False
         log.info("Controller %s unter neuer IP %s gefunden (vorher %s)", mac, match.ip, self.device.host)
-        self.device = DeviceConfig(host=match.ip, mac=mac)
+        self.device = replace(self.device, host=match.ip)
         self._save()
         return True
 
@@ -225,7 +226,7 @@ class LightController:
         if not current.mac:
             match = next((d for d in found if d.ip == current.host), None)
             if match:
-                self.device = DeviceConfig(host=current.host, mac=match.mac)
+                self.device = replace(current, mac=match.mac)
                 self._save()
         return [
             {**d.to_dict(), "current": d.mac == self.device.mac or d.ip == self.device.host}
@@ -237,7 +238,7 @@ class LightController:
         async with self._lock:
             if mac is None and host == self.device.host:
                 mac = self.device.mac
-            self.device = DeviceConfig(host=host, mac=normalize_mac(mac) if mac else None)
+            self.device = replace(self.device, host=host, mac=normalize_mac(mac) if mac else None)
             self._save()
             await self._close_bulb()
             self._error = "Verbinde …"
@@ -287,6 +288,7 @@ class LightController:
                 "available": False,
                 "host": self.device.host,
                 "mac": self.device.mac,
+                "channels": list(self.device.channels),
                 "error": self._error,
             }
 
@@ -306,6 +308,7 @@ class LightController:
             "available": True,
             "host": self.device.host,
             "mac": self.device.mac,
+            "channels": list(self.device.channels),
             "model": bulb.model,
             "firmware": bulb.version_num,
             "on": bulb.is_on,
@@ -350,30 +353,56 @@ class LightController:
 
         return await self._command(action, turn_on=False)
 
+    def _mask(self, **levels: int) -> dict[str, int]:
+        """Zero every channel that has no LEDs attached."""
+        return {ch: (v if ch in self.device.channels else 0) for ch, v in levels.items()}
+
     async def set_color(self, r: int, g: int, b: int, brightness: int) -> dict[str, Any]:
         """RGB colour, white channels off. Brightness in percent."""
+        m = self._mask(r=r, g=g, b=b)
 
         async def action(bulb: Bulb) -> None:
-            await bulb.async_set_levels(r, g, b, 0, 0, brightness=_pct_to_byte(brightness))
+            await bulb.async_set_levels(m["r"], m["g"], m["b"], 0, 0, brightness=_pct_to_byte(brightness))
 
         return await self._command(action)
 
     async def set_white(self, kelvin: int, brightness: int) -> dict[str, Any]:
-        """Warm/cold white mix from a colour temperature, RGB off."""
+        """White, RGB off. With both white channels the colour temperature sets
+        the warm/cold mix; with only one, kelvin is ignored."""
+        channels = self.device.channels
+        level = _pct_to_byte(brightness)
+        if "warm" in channels and "cold" in channels:
 
-        async def action(bulb: Bulb) -> None:
-            k = max(bulb.min_temp, min(bulb.max_temp, kelvin))
-            await bulb.async_set_white_temp(k, _pct_to_byte(brightness))
+            async def action(bulb: Bulb) -> None:
+                k = max(bulb.min_temp, min(bulb.max_temp, kelvin))
+                await bulb.async_set_white_temp(k, level)
+
+        elif "warm" in channels or "cold" in channels:
+            warm, cold = (level, 0) if "warm" in channels else (0, level)
+
+            async def action(bulb: Bulb) -> None:
+                await bulb.async_set_levels(0, 0, 0, warm, cold)
+
+        else:
+            raise ValueError("Keine Weißkanäle aktiviert")
 
         return await self._command(action)
 
     async def set_levels(self, r: int, g: int, b: int, warm: int, cold: int) -> dict[str, Any]:
-        """Raw values for all five channels (0-255)."""
+        """Raw values for all five channels (0-255); channels without LEDs stay 0."""
+        m = self._mask(r=r, g=g, b=b, warm=warm, cold=cold)
 
         async def action(bulb: Bulb) -> None:
-            await bulb.async_set_levels(r, g, b, warm, cold)
+            await bulb.async_set_levels(m["r"], m["g"], m["b"], m["warm"], m["cold"])
 
         return await self._command(action)
+
+    async def set_channels(self, channels: list[str]) -> dict[str, Any]:
+        """Remember which outputs have LEDs attached. Sends nothing to the device."""
+        self.device = replace(self.device, channels=parse_channels(channels))
+        self._save()
+        self._publish()
+        return self.snapshot()
 
     async def set_effect(self, name: str, speed: int, brightness: int) -> dict[str, Any]:
         if name not in self._require_bulb().effect_list:

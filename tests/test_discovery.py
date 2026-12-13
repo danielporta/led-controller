@@ -10,10 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fakes import FakeBulb
-from magic_home_web.app import create_app
-from magic_home_web.config import DeviceConfig, DeviceStore
-from magic_home_web.device import LightController
-from magic_home_web.discovery import DISCOVERY_MSG, Found, discover, parse_reply
+from led_controller.app import create_app
+from led_controller.config import DeviceConfig, DeviceStore
+from led_controller.device import LightController
+from led_controller.discovery import DISCOVERY_MSG, Found, discover, parse_reply
 
 # ---------------------------------------------------------------- discover()
 
@@ -103,7 +103,7 @@ async def test_rediscovers_new_ip_by_mac(tmp_path):
 
     assert light.host == "10.0.0.9"
     assert calls[0]["mac"] == "AABBCCDDEEFF"
-    assert json.loads((tmp_path / "device.json").read_text()) == {"host": "10.0.0.9", "mac": "AABBCCDDEEFF"}
+    assert json.loads((tmp_path / "device.json").read_text()) == {"host": "10.0.0.9", "mac": "AABBCCDDEEFF", "channels": ["r", "g", "b", "warm", "cold"]}
 
 
 async def test_rediscovery_is_rate_limited():
@@ -153,7 +153,13 @@ async def test_no_host_configured():
     await light.start()
     await asyncio.sleep(0.05)
     await light.stop()
-    assert light.snapshot() == {"available": False, "host": None, "mac": None, "error": "Kein Controller ausgewählt"}
+    assert light.snapshot() == {
+        "available": False,
+        "host": None,
+        "mac": None,
+        "channels": ["r", "g", "b", "warm", "cold"],
+        "error": "Kein Controller ausgewählt",
+    }
 
 
 def test_store_prefers_saved_device(tmp_path):
@@ -195,7 +201,7 @@ def test_api_discover_and_select(tmp_path):
         assert client.get("/api/state").json()["available"] is True
 
     saved = json.loads((tmp_path / "device.json").read_text())
-    assert saved == {"host": "10.0.0.7", "mac": "112233445566"}
+    assert saved == {"host": "10.0.0.7", "mac": "112233445566", "channels": ["r", "g", "b", "warm", "cold"]}
 
 
 def test_api_device_validation():
@@ -206,3 +212,21 @@ def test_api_device_validation():
     with TestClient(create_app(light)) as client:
         assert client.post("/api/device", json={"host": "evil host; rm -rf"}).status_code == 422
         assert client.post("/api/discover", json={"timeout": 99}).status_code == 422
+
+
+def test_store_channels_roundtrip_and_old_files(tmp_path):
+    store = DeviceStore(tmp_path)
+    defaults = DeviceConfig(host="192.168.1.15", channels=("r", "g", "b", "warm"))
+    # device.json from an older version without "channels" keeps the default
+    (tmp_path / "device.json").write_text(json.dumps({"host": "192.168.1.20", "mac": "AABBCCDDEEFF"}))
+    assert store.load(defaults).channels == ("r", "g", "b", "warm")
+    store.save(DeviceConfig(host="192.168.1.20", channels=("warm",)))
+    assert store.load(defaults).channels == ("warm",)
+
+
+def test_parse_channels():
+    from led_controller.config import CHANNELS, parse_channels
+
+    assert parse_channels("warm, R,g,b") == ("r", "g", "b", "warm")
+    assert parse_channels("") == CHANNELS
+    assert parse_channels(["uv"]) == CHANNELS

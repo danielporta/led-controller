@@ -1,7 +1,7 @@
-# Magic Home Web
+# LED Controller
 
-Selbst gehostete Web-App zur lokalen Steuerung eines Magic-Home-LED-Controllers (Zengge) –
-ohne Cloud, ohne App, von jedem Gerät im Heimnetz.
+Selbst gehostete Web-App zur lokalen Steuerung von WLAN-LED-Controllern, die das
+Magic-Home-Protokoll (Zengge) sprechen – ohne Cloud, ohne App, von jedem Gerät im Heimnetz.
 
 Getestet mit: Sunix RGB+CCT-Controller, Modul `HF-LPB100-ZJ200`, Modellcode `0x25`, Firmware 1.
 
@@ -10,6 +10,7 @@ Getestet mit: Sunix RGB+CCT-Controller, Modul `HF-LPB100-ZJ200`, Modellcode `0x2
 - Ein/Aus, Farbe (Farbton, Sättigung, Helligkeit, Farbfelder)
 - Weißlicht über Farbtemperatur (2700–6500 K) und Helligkeit
 - Mischen: alle fünf Kanäle (Rot, Grün, Blau, Warmweiß, Kaltweiß) einzeln, auch Farbe und Weiß gleichzeitig
+- Streifen ohne Kaltweiß (oder ohne RGB): vorhandene LEDs unter „Controller“ wählen; Reiter und Regler passen sich an
 - Eingebaute Effekte mit Geschwindigkeit
 - Live-Status per Server-Sent Events: Änderungen, z. B. aus der Magic-Home-App, erscheinen
   nach spätestens `POLL_INTERVAL` Sekunden auf allen geöffneten Geräten
@@ -20,13 +21,14 @@ Getestet mit: Sunix RGB+CCT-Controller, Modul `HF-LPB100-ZJ200`, Modellcode `0x2
 ## Aufbau
 
 ```
-src/magic_home_web/
+src/led_controller/
   app.py      FastAPI: REST-API, SSE, statische Dateien
   device.py     Verbindung zum Controller über flux_led, Polling, Befehle, Wiederfinden
   discovery.py  Suche per UDP-Broadcast (Port 48899)
   config.py     Einstellungen aus Umgebungsvariablen, gespeicherte Geräteauswahl
   static/     Weboberfläche (HTML/CSS/JS ohne Build-Schritt)
 scripts/discover.py   Controller im Netz finden und Zustand auslesen (nur lesend)
+ct/, install/         Proxmox-Installer (community-scripts-Format)
 tests/                API-Tests mit simuliertem Controller
 ```
 
@@ -39,6 +41,7 @@ dieselbe Bibliothek, die auch Home Assistant nutzt.
 |-----------------|-----------|-------------------------------------------------------------|
 | `LED_HOST`      | –         | IP-Adresse des Controllers (Startwert)                      |
 | `LED_MAC`       | –         | MAC-Adresse (optional, wird sonst automatisch ermittelt)    |
+| `LED_CHANNELS`  | alle      | Vorhandene LEDs, z. B. `r,g,b,warm` für RGB + Warmweiß      |
 | `REDISCOVER`    | `1`       | Controller per MAC suchen, wenn er nicht mehr antwortet     |
 | `DATA_DIR`      | `data`    | Ablage der Geräteauswahl (`device.json`); im Container `/data` |
 | `POLL_INTERVAL` | `5`       | Sekunden zwischen Statusabfragen                            |
@@ -74,16 +77,37 @@ Abfrage einer bekannten IP dauert etwa 0,3 s.
 
 ```sh
 uv sync
-LED_HOST=192.168.1.15 uv run magic-home-web   # http://localhost:8080
+LED_HOST=192.168.1.15 uv run led-controller   # http://localhost:8080
 uv run pytest
 ```
 
 ## Installation im Homelab
 
+### Proxmox (LXC, empfohlen)
+
+Auf dem **Proxmox-Host** in der Shell ausführen:
+
+```sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/danielporta/led-controller/main/ct/ledcontroller.sh)"
+```
+
+Das Skript nutzt die Engine der [community-scripts](https://github.com/community-scripts/core)
+und legt einen unprivilegierten Debian-13-Container an (1 CPU, 512 MB RAM, 3 GB Disk).
+Darin installiert es das neueste Release nach `/opt/led-controller` und richtet den Dienst
+`led-controller` ein. Danach ist die App unter `http://<container-ip>:8080` erreichbar; den
+Controller im Bereich „Controller“ suchen und auswählen.
+
+- Einstellungen: `/etc/led-controller.env`, danach `systemctl restart led-controller`
+- Geräteauswahl: `/var/lib/led-controller/device.json`
+- Update: im Container `update` ausführen (holt das neueste Release, die Geräteauswahl bleibt)
+
+Der Container muss an derselben Bridge wie der LED-Controller hängen (meist `vmbr0`),
+damit Suche und Wiederfinden funktionieren.
+
 ### Docker (Ubuntu-VM oder Proxmox-LXC mit Docker)
 
 ```sh
-git clone <repo> magic-home-web && cd magic-home-web
+git clone <repo> led-controller && cd led-controller
 # LED_HOST in compose.yaml prüfen
 docker compose up -d --build
 ```
@@ -92,39 +116,39 @@ Danach erreichbar unter `http://<server-ip>:8080`. Die Compose-Datei nutzt
 `network_mode: host`, weil das Standard-Netz von Docker keine Broadcasts ins Heimnetz
 weiterleitet. Ohne Suche und Wiederfinden ginge auch das normale Netz mit
 `ports: ["8080:8080"]` und `REDISCOVER=0`. Die Geräteauswahl liegt im Volume
-`magic-home-data`.
+`led-controller-data`.
 
 ### Ohne Docker (systemd)
 
 ```sh
 curl -LsSf https://astral.sh/uv/install.sh | sh
-git clone <repo> /opt/magic-home-web && cd /opt/magic-home-web
+git clone <repo> /opt/led-controller && cd /opt/led-controller
 uv sync --no-dev
 ```
 
-`/etc/systemd/system/magic-home-web.service`:
+`/etc/systemd/system/led-controller.service`:
 
 ```ini
 [Unit]
-Description=Magic Home Web
+Description=LED Controller
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-WorkingDirectory=/opt/magic-home-web
+WorkingDirectory=/opt/led-controller
 Environment=LED_HOST=192.168.1.15
-Environment=DATA_DIR=/var/lib/magic-home-web
-ExecStart=/opt/magic-home-web/.venv/bin/magic-home-web
+Environment=DATA_DIR=/var/lib/led-controller
+ExecStart=/opt/led-controller/.venv/bin/led-controller
 Restart=on-failure
 DynamicUser=yes
-StateDirectory=magic-home-web
+StateDirectory=led-controller
 
 [Install]
 WantedBy=multi-user.target
 ```
 
 ```sh
-sudo systemctl enable --now magic-home-web
+sudo systemctl enable --now led-controller
 ```
 
 ### Netzwerk
@@ -136,6 +160,15 @@ sudo systemctl enable --now magic-home-web
 - Als App installieren: Im Browser „Zum Startbildschirm hinzufügen“. Der Offline-Cache
   (Service Worker) funktioniert nur über HTTPS, z. B. hinter einem Reverse Proxy. Die
   Steuerung selbst läuft auch über HTTP.
+
+## Neue Version veröffentlichen
+
+Installation und `update` im Container holen das neueste **GitHub-Release** (nicht nur einen
+Tag):
+
+```sh
+gh release create v0.2.0 --generate-notes
+```
 
 ## API
 
@@ -150,6 +183,7 @@ sudo systemctl enable --now magic-home-web
 | POST    | `/api/effect` | `{"name": "colorloop", "speed": 50, "brightness": 100}` |
 | POST    | `/api/discover` | `{"timeout": 3}` – Controller im Netz suchen    |
 | POST    | `/api/device` | `{"host": "192.168.1.15", "mac": "F0FE6BA66394"}` – Controller wählen |
+| POST    | `/api/channels` | `{"channels": ["r", "g", "b", "warm"]}` – vorhandene LEDs |
 
 Helligkeit und Geschwindigkeit in Prozent, Kanalwerte 0–255. Die API eignet sich auch für
 Automationen, z. B. per `curl` aus einem Cronjob.
