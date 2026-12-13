@@ -34,12 +34,26 @@ class FakeBulb:
 
     async def async_setup(self, cb):
         self.cb = cb
+        self._state_futures = []
+        self._reported = self._state()
+
+    def _state(self):
+        return (self.is_on, self.rgbww, self.effect, self.speed)
 
     async def async_stop(self):
         pass
 
     async def async_update(self, force=False):
-        if force:
+        """Like flux_led: every reply resolves the state futures, but the
+        callback only runs when the state changed since the last reply."""
+        if not force:
+            return
+        for future in self._state_futures:
+            if not future.done():
+                future.set_result(None)
+        self._state_futures.clear()
+        if self._state() != self._reported:
+            self._reported = self._state()
             self.cb()
 
     async def async_turn_on(self):

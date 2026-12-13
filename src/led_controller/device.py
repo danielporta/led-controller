@@ -50,6 +50,8 @@ class Bulb(Protocol):
     def effect_list(self) -> list[str]: ...
     @property
     def speed(self) -> int: ...
+    # resolved by flux_led on every state reply, see _query_state
+    _state_futures: list[asyncio.Future[Any]]
 
     async def async_setup(self, updated_callback: Callable[[], None]) -> None: ...
     async def async_stop(self) -> None: ...
@@ -85,6 +87,24 @@ def default_bulb(host: str) -> Bulb:
     return AIOWifiLedBulb(host, timeout=CONNECT_TIMEOUT)
 
 
+async def _query_state(bulb: Bulb, timeout: float) -> bool:
+    """Send a state query and wait for the reply. True if it arrived in time.
+
+    The update callback is no signal for this: flux_led calls it only when the
+    state changed, so a steady device's identical reply would look like no reply.
+    Instead wait on a future in `_state_futures`, which flux_led resolves on
+    every state reply (private API, checked against flux_led 1.2).
+    """
+    reply: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
+    bulb._state_futures.append(reply)
+    await bulb.async_update(force=True)
+    try:
+        await asyncio.wait_for(reply, timeout)
+    except TimeoutError:
+        return False
+    return True
+
+
 class LightController:
     def __init__(
         self,
@@ -112,7 +132,6 @@ class LightController:
         self._error_code: str | None = "connecting"
         self._lock = asyncio.Lock()
         self._wake = asyncio.Event()
-        self._state_received = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._background: set[asyncio.Task[Any]] = set()
         self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
@@ -161,12 +180,8 @@ class LightController:
         pushes its state, and it only gives up after four unanswered queries.
         A controller whose power was cut would then look available for minutes.
         """
-        self._state_received.clear()
-        await bulb.async_update(force=True)
-        try:
-            await asyncio.wait_for(self._state_received.wait(), self._reply_timeout)
-        except TimeoutError:
-            raise DeviceUnavailable(f"No answer within {self._reply_timeout:g} s") from None
+        if not await _query_state(bulb, self._reply_timeout):
+            raise DeviceUnavailable(f"No answer within {self._reply_timeout:g} s")
 
     async def _connect(self) -> None:
         """Connect to self.device.host. Caller holds self._lock."""
@@ -280,7 +295,6 @@ class LightController:
     # ------------------------------------------------------------------ state
 
     def _on_update(self) -> None:
-        self._state_received.set()
         self._publish()
 
     async def _refresh(self, bulb: Bulb, timeout: float = 1.0) -> None:
@@ -290,10 +304,7 @@ class LightController:
         values it predicts itself), so without this the reply to an effect
         command would still show the previous mode until the next poll.
         """
-        self._state_received.clear()
-        await bulb.async_update(force=True)
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(self._state_received.wait(), timeout)
+        await _query_state(bulb, timeout)
 
     def _publish(self) -> None:
         state = self.snapshot()

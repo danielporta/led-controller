@@ -234,3 +234,27 @@ def test_power_cut_is_detected_and_reconnects():
         assert client.post("/api/power", json={"on": True}).status_code == 503
         power["on"] = True
         wait_for(client, True)
+
+
+def test_steady_controller_stays_available():
+    """Identical state replies (no change callback) still count as an answer."""
+
+    async def no_discovery(**_kw):
+        return []
+
+    controller = LightController(
+        DeviceConfig(host="10.0.0.5"),
+        poll_interval=0.01,
+        bulb_factory=FakeBulb,
+        discover_fn=no_discovery,
+        rediscover=False,
+        reply_timeout=0.05,
+    )
+    with TestClient(create_app(controller)) as client:
+        for _ in range(100):
+            if client.get("/api/state").json()["available"]:
+                break
+            time.sleep(0.01)
+        for _ in range(30):  # many polls, each well past the reply timeout
+            assert client.get("/api/state").json()["available"] is True
+            time.sleep(0.01)
