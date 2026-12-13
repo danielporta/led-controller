@@ -1,6 +1,6 @@
 [project]
 name = "led-controller"
-version = "0.2.0"
+version = "0.2.1"
 description = "Self-hosted web app for local control of WiFi LED controllers (Magic Home/Zengge protocol)"
 requires-python = ">=3.12"
 dependencies = [

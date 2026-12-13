@@ -1,6 +1,10 @@
 // Minimal service worker: cache the UI for offline use, never cache the API.
-const CACHE = "led-v11";
-const ASSETS = ["./", "index.html", "style.css", "app.js", "icon.svg", "manifest.webmanifest"];
+const CACHE = "led-v12";
+const ASSETS = [
+  "./", "index.html", "style.css", "app.js", "manifest.webmanifest",
+  "icon.svg", "favicon-32.png", "apple-touch-icon.png",
+  "icon-192.png", "icon-512.png", "icon-maskable-192.png", "icon-maskable-512.png",
+];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
