@@ -21,9 +21,6 @@ Tested with: Sunix RGB+CCT controller, module `HF-LPB100-ZJ200`, model code `0x2
 - Works with a controller on a smart plug: within about `POLL_INTERVAL` + 2 seconds of a power
   cut the controls are greyed out (controller search stays available), and the app reconnects
   on its own once the controller is back on the WiFi
-- Optional FRITZ!DECT smart plug in front of the controller (via the FRITZ!Box): switch it
-  from the app; while it is off, the power button turns on the plug and then the light. The plug's temperature sensor
-  is shown in the status line
 - Installable as an app (PWA) on phones and tablets
 - User interface in English and German, following the browser language
 
@@ -35,7 +32,6 @@ src/led_controller/
   device.py     connection to the controller via flux_led, polling, commands, rediscovery
   discovery.py  search via UDP broadcast (port 48899)
   config.py     settings from environment variables, saved device selection
-  fritz.py      optional FRITZ!DECT smart plug via the FRITZ!Box AHA HTTP interface
   static/       web UI (HTML/CSS/JS, no build step)
 scripts/discover.py   find controllers on the network and read their state (read-only)
 ct/, install/         Proxmox installer (community-scripts format)
@@ -53,34 +49,14 @@ the same library Home Assistant uses.
 | `LED_MAC`       | –         | MAC address (optional, detected automatically otherwise)     |
 | `LED_CHANNELS`  | all       | LEDs present, e.g. `r,g,b,warm` for RGB + warm white         |
 | `REDISCOVER`    | `1`       | Search for the controller by MAC when it stops answering     |
-| `DATA_DIR`      | `data`    | Where the device selection (`device.json`) and the FRITZ!Box settings (`fritz.json`) are stored; `/data` in the container |
+| `DATA_DIR`      | `data`    | Where the device selection is stored (`device.json`); `/data` in the container |
 | `POLL_INTERVAL` | `5`       | Seconds between state queries and reconnection attempts     |
-| `FRITZ_AIN`     | –         | AIN of the FRITZ!DECT plug powering the controller (initial value; usually selected in the app) |
-| `FRITZ_URL`     | `http://fritz.box` | Address of the FRITZ!Box                             |
-| `FRITZ_USER`    | –         | FRITZ!Box user with the "Smart Home" permission              |
-| `FRITZ_PASSWORD`| –         | Password of that user                                        |
 | `HOST`          | `0.0.0.0` | Address the web server binds to                              |
 | `PORT`          | `8080`    | Port of the web server                                       |
 
 Without `LED_HOST` the app starts without a controller; search for one or enter its IP under
 "Controller". A selection made in the app is stored in `DATA_DIR/device.json` and takes
 precedence over `LED_HOST`/`LED_MAC`. Delete the file to reset it.
-
-### Smart plug (FRITZ!DECT)
-
-If the controller is powered by a FRITZ!DECT plug (e.g. FRITZ!Smart Energy 200/210), the
-app can switch it. In the FRITZ!Box, create a user with only the "Smart Home" permission
-(System → FRITZ!Box Users). Then, in the app under "Controller" → "Smart plug (FRITZ!Box)",
-enter the FRITZ!Box address, user and password, press "Find plugs" and select the plug.
-There is no need to look up its AIN. The settings, including the password, are stored in
-`DATA_DIR/fritz.json` (readable by the service only) and take precedence over the `FRITZ_*`
-variables; the password is never sent back to the browser. A plug button appears next
-to the power button; while the plug is off, the status reads "Smart plug off" and the power
-button switches the plug on and, once the controller has booted, the light (the controller
-may have been switched off before the power cut). After power-on the controller needs about
-10 seconds to join the WiFi before the app reconnects. Without load, the power supply keeps
-the controller running for a few seconds after the plug is switched off. The plug state is polled every `POLL_INTERVAL` seconds, at
-least every 10 s. The plug's temperature sensor is shown in the status line.
 
 ### Finding the controller again
 
@@ -214,13 +190,8 @@ gh release create v0.2.0 --generate-notes
 | POST   | `/api/discover` | `{"timeout": 3}` – search the network for controllers |
 | POST   | `/api/device`   | `{"host": "192.168.178.50", "mac": "AABBCCDDEEFF"}` – select a controller |
 | POST   | `/api/channels` | `{"channels": ["r", "g", "b", "warm"]}` – LEDs present |
-| POST   | `/api/plug`     | `{"on": true}` – switch the smart plug (404 if not configured) |
-| GET    | `/api/fritz`    | – FRITZ!Box settings: `url`, `user`, `password_set`, `ain` |
-| POST   | `/api/fritz/plugs` | `{"url": "http://fritz.box", "user": "led", "password": "…"}` – list the plugs (401: login failed) |
-| POST   | `/api/fritz`    | `{"url": …, "user": …, "password": …, "ain": "087610000434"}` – save; `ain` null: no plug; empty password keeps the saved one |
 
 Brightness and speed are in percent, channel values 0–255. While the controller is
 unavailable, the state carries `error` (a message) and `error_code` (`no_device`,
-`connecting`, `unreachable` or `plug_off`). With a smart plug configured, the state also
-carries `plug` (`available`, `on`, `name`, `temperature` in °C, `error`), otherwise `plug` is `null`. The API also works for automations, e.g. with `curl` from a
+`connecting` or `unreachable`). The API also works for automations, e.g. with `curl` from a
 cron job.

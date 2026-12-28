@@ -29,17 +29,10 @@ cat <<EOF >/etc/led-controller.env
 #LED_HOST=192.168.178.50
 # LEDs on the strip, e.g. r,g,b,warm for RGB + warm white (default: all five).
 #LED_CHANNELS=r,g,b,warm
-# Optional FRITZ!DECT smart plug powering the controller. Easier: set it up in
-# the web UI ("Controller" -> "Smart plug"); these are only initial values.
-#FRITZ_AIN=087610000434
-#FRITZ_URL=http://fritz.box
-#FRITZ_USER=ledcontroller
-#FRITZ_PASSWORD=
 PORT=8080
 POLL_INTERVAL=5
 DATA_DIR=/var/lib/led-controller
 EOF
-chmod 600 /etc/led-controller.env  # may hold the FRITZ!Box password
 msg_ok "Configured LED Controller"
 
 msg_info "Creating Service"

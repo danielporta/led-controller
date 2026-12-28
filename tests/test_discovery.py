@@ -160,7 +160,6 @@ async def test_no_host_configured():
         "channels": ["r", "g", "b", "warm", "cold"],
         "error": "No controller selected",
         "error_code": "no_device",
-        "plug": None,
     }
 
 

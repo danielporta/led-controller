@@ -1,5 +1,5 @@
 // Minimal service worker: cache the UI for offline use, never cache the API.
-const CACHE = "led-v12";
+const CACHE = "led-v13";
 const ASSETS = [
   "./", "index.html", "style.css", "app.js", "manifest.webmanifest",
   "icon.svg", "favicon-32.png", "apple-touch-icon.png",
